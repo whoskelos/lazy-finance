@@ -1,0 +1,39 @@
+import { createRouter, type RouterHistory } from 'vue-router'
+import { useSessionStore } from '@/modules/auth/application/session-store'
+import LoginPage from '@/modules/auth/ui/LoginPage.vue'
+
+export function createAppRouter(history: RouterHistory) {
+  const router = createRouter({
+    history,
+    routes: [
+      {
+        path: '/',
+        name: 'overview',
+        component: () => import('@/modules/overview/ui/OverviewPage.vue'),
+      },
+      {
+        path: '/login',
+        name: 'login',
+        // Loaded up front, so private data leaves the screen as soon as the session ends.
+        component: LoginPage,
+      },
+      {
+        path: '/settings',
+        name: 'settings',
+        component: () => import('@/modules/settings/ui/SettingsPage.vue'),
+      },
+      { path: '/:unknownPath(.*)*', redirect: { name: 'overview' } },
+    ],
+  })
+
+  // Every page except login is private.
+  router.beforeEach(async (to) => {
+    const session = useSessionStore()
+    await session.ready
+
+    if (!session.isSignedIn && to.name !== 'login') return { name: 'login' }
+    if (session.isSignedIn && to.name === 'login') return { name: 'overview' }
+  })
+
+  return router
+}

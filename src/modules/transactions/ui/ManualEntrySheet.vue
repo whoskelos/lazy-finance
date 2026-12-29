@@ -1,0 +1,204 @@
+<script setup lang="ts">
+import { computed, ref } from 'vue'
+import { RouterLink } from 'vue-router'
+import { useAccountsStore } from '@/modules/accounts/application/accounts-store'
+import { useCategoriesStore } from '@/modules/categories/application/categories-store'
+import { formatEurosInput, parseEuros } from '@/shared/money/money'
+import BottomSheet from '@/shared/ui/BottomSheet.vue'
+import { useSubmission } from '@/shared/vue/use-submission'
+import { useToast } from '@/shared/vue/use-toast'
+import { useTransactionsStore } from '../application/transactions-store'
+import {
+  occurredAtFrom,
+  toDateInput,
+  type ConfirmedTransaction,
+  type Transaction,
+} from '../domain/transaction'
+
+/** Records a new movement, or edits the given one. */
+const { type, transaction } = defineProps<{
+  type: Transaction['type']
+  transaction?: ConfirmedTransaction
+}>()
+const emit = defineEmits<{ close: [] }>()
+
+const accounts = useAccountsStore()
+const categories = useCategoriesStore()
+const transactions = useTransactionsStore()
+const { showToast } = useToast()
+const { errorMessage, isSubmitting, submit } = useSubmission()
+const removal = useSubmission(() => 'No se pudo eliminar. Comprueba tu conexión y vuelve a probar.')
+const isConfirmingRemoval = ref(false)
+
+const noun = type === 'income' ? 'ingreso' : 'gasto'
+const Noun = type === 'income' ? 'Ingreso' : 'Gasto'
+const texts = transaction
+  ? { title: `Editar ${noun}`, save: 'Guardar cambios', saved: `${Noun} actualizado` }
+  : { title: `Nuevo ${noun}`, save: `Guardar ${noun}`, saved: `${Noun} guardado` }
+
+// Archived ones stay offered when the edited movement already uses them.
+const availableAccounts = computed(() => accounts.accounts
+  .filter((account) => !account.isArchived || account.id === transaction?.accountId))
+const availableCategories = computed(() => categories.categories.filter((category) =>
+  category.type === type && (!category.isArchived || category.id === transaction?.categoryId)))
+const today = toDateInput(new Date())
+const originalDate = transaction && toDateInput(transaction.occurredAt)
+
+const amount = ref(transaction ? formatEurosInput(transaction.amount) : '')
+const categoryId = ref(transaction?.categoryId ?? '')
+const accountId = ref(transaction?.accountId ?? (accounts.selectedId || accounts.active[0]?.id) ?? '')
+const date = ref(originalDate ?? today)
+const note = ref(transaction?.note ?? '')
+
+function validate(cents: number | null): cents is number {
+  if (cents === null || cents <= 0) {
+    errorMessage.value = 'Escribe un importe mayor que cero, por ejemplo 12,50.'
+  } else if (!categoryId.value) {
+    errorMessage.value = 'Elige una categoría.'
+  } else if (!date.value || date.value > toDateInput(new Date())) {
+    errorMessage.value = 'Elige una fecha que no sea futura.'
+  } else {
+    return true
+  }
+  return false
+}
+
+function save() {
+  const cents = parseEuros(amount.value)
+  if (!validate(cents)) return
+
+  const draft = {
+    type,
+    amount: cents,
+    accountId: accountId.value,
+    categoryId: categoryId.value,
+    note: note.value.trim() || null,
+    // Keeps the time of a movement whose day did not change.
+    occurredAt: transaction && date.value === originalDate
+      ? transaction.occurredAt
+      : occurredAtFrom(date.value, new Date()),
+  }
+  return submit(async () => {
+    await (transaction ? transactions.update(transaction.id, draft) : transactions.addManual(draft))
+    showToast(texts.saved)
+    emit('close')
+  })
+}
+
+const remove = (id: string) => removal.submit(async () => {
+  await transactions.remove(id)
+  showToast(`${Noun} eliminado`)
+  emit('close')
+})
+const removalError = removal.errorMessage
+const isRemoving = removal.isSubmitting
+</script>
+
+<template>
+  <BottomSheet :title="texts.title" @close="emit('close')">
+    <div v-if="!availableAccounts.length" class="form">
+      <p class="entry__hint">Primero necesitas una cuenta. Por ejemplo, la de la tarjeta con la que pagas.</p>
+      <RouterLink class="primary-button" :to="{ name: 'settings' }" autofocus>Crear cuenta en Ajustes</RouterLink>
+    </div>
+    <form v-else class="form" novalidate @submit.prevent="save">
+      <label class="field">
+        Importe en euros
+        <input
+          v-model="amount" class="entry__amount" name="amount" inputmode="decimal"
+          autocomplete="off" placeholder="0,00" :autofocus="!transaction"
+        >
+      </label>
+      <fieldset class="field">
+        <legend>Categoría</legend>
+        <div class="chips">
+          <label v-for="category in availableCategories" :key="category.id" class="chip">
+            <input v-model="categoryId" type="radio" name="category" :value="category.id">
+            <span class="chip__label">{{ category.name }}</span>
+          </label>
+        </div>
+      </fieldset>
+      <label class="field">
+        Concepto (opcional)
+        <input v-model="note" class="field__control" name="note" autocomplete="off" maxlength="80">
+      </label>
+      <div class="entry__row">
+        <label class="field">
+          Cuenta
+          <select v-model="accountId" class="field__control" name="account">
+            <option v-for="account in availableAccounts" :key="account.id" :value="account.id">{{ account.name }}</option>
+          </select>
+        </label>
+        <label class="field">
+          Fecha
+          <input v-model="date" class="field__control" type="date" name="date" :max="today">
+        </label>
+      </div>
+      <p v-if="errorMessage" class="form__error" role="alert">{{ errorMessage }}</p>
+      <button class="primary-button" :disabled="isSubmitting || isRemoving">{{ texts.save }}</button>
+      <template v-if="transaction">
+        <button
+          v-if="!isConfirmingRemoval" class="link-button entry__remove" type="button"
+          :disabled="isSubmitting" @click="isConfirmingRemoval = true"
+        >Eliminar {{ noun }}</button>
+        <div v-else class="entry__confirm">
+          <p class="entry__hint">¿Eliminar este {{ noun }}? No se puede deshacer.</p>
+          <p v-if="removalError" class="form__error" role="alert">{{ removalError }}</p>
+          <button class="link-button" type="button" @click="isConfirmingRemoval = false">Cancelar</button>
+          <button
+            class="link-button entry__remove" type="button" :disabled="isSubmitting || isRemoving"
+            @click="remove(transaction.id)"
+          >Sí, eliminar</button>
+        </div>
+      </template>
+    </form>
+  </BottomSheet>
+</template>
+
+<style scoped>
+.entry__hint {
+  margin: 0;
+}
+
+.entry__remove {
+  color: var(--color-error);
+}
+
+.entry__confirm {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  column-gap: 16px;
+}
+
+.entry__confirm p {
+  flex-basis: 100%;
+}
+
+.entry__amount {
+  width: 100%;
+  padding: 4px 0;
+  border: 0;
+  border-bottom: 2px solid var(--color-control-border);
+  border-radius: 0;
+  background: none;
+  color: var(--color-text);
+  font-size: 2.375rem;
+  font-stretch: var(--font-stretch-amount);
+  font-weight: 650;
+}
+
+.entry__amount:focus-visible {
+  border-color: var(--color-accent);
+  outline: none;
+}
+
+.entry__amount::placeholder {
+  color: var(--color-text-muted);
+}
+
+.entry__row {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  gap: 12px;
+}
+</style>

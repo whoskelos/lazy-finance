@@ -1,0 +1,19 @@
+:root {
+  color-scheme: dark;
+
+  --color-background: #10242b;
+  --color-surface: #1a343c;
+  --color-border: #2b4850;
+  --color-control-border: #5e828a;
+  --color-text: #edf3ee;
+  --color-text-muted: #9db3b5;
+  --color-accent: #f3c35b;
+  --color-income: #83d6b2;
+  --color-error: #f09388;
+
+  --font-family: 'Archivo Variable', system-ui, sans-serif;
+  --font-stretch-amount: 120%;
+
+  --app-max-width: 430px;
+  --page-gutter: 20px;
+}

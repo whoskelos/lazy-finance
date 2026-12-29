@@ -1,0 +1,178 @@
+import { flushPromises, mount } from '@vue/test-utils'
+import { createPinia } from 'pinia'
+import { createMemoryHistory } from 'vue-router'
+import App from '@/app/App.vue'
+import { createAppRouter } from '@/app/router'
+import { accountRepositoryKey } from '@/modules/accounts/application/accounts-store'
+import type { Account } from '@/modules/accounts/domain/account'
+import { authGatewayKey } from '@/modules/auth/application/session-store'
+import type { AuthGateway, SignInResult } from '@/modules/auth/domain/auth-gateway'
+import { categoryRepositoryKey } from '@/modules/categories/application/categories-store'
+import { DuplicateCategoryError, type Category } from '@/modules/categories/domain/category'
+import { transactionRepositoryKey } from '@/modules/transactions/application/transactions-store'
+import type { Transaction } from '@/modules/transactions/domain/transaction'
+
+export const LEISURE: Account = {
+  id: 'leisure', name: 'Ocio', type: 'leisure', initialBalance: 0, isArchived: false,
+}
+export const FOOD: Category = {
+  id: 'food', name: 'Comida', type: 'expense', icon: 'shopping-basket', color: '#78BA78', isArchived: false,
+}
+export const SALARY: Category = {
+  id: 'salary', name: 'Nómina', type: 'income', icon: 'wallet', color: '#83D6B2', isArchived: false,
+}
+
+// jsdom has no modal dialogs.
+HTMLDialogElement.prototype.showModal ??= function showModal(this: HTMLDialogElement) {
+  this.open = true
+}
+
+interface Options {
+  signedIn?: boolean
+  signInResult?: SignInResult
+  accounts?: Account[]
+  categories?: Category[]
+  transactions?: Transaction[]
+}
+
+/** Mounts the whole app on top of in-memory data. */
+export async function openApp(path: string, options: Options = {}) {
+  const { signedIn = false, signInResult = 'signed-in' } = options
+  const data = {
+    accounts: [...options.accounts ?? [LEISURE]],
+    categories: [...options.categories ?? [FOOD, SALARY]],
+    transactions: [...options.transactions ?? []],
+    isOffline: false,
+    /** Set it to keep an update in flight. */
+    updateGate: Promise.resolve(),
+  }
+  const attempts: unknown[] = []
+  let emitSession: (isSignedIn: boolean) => void = () => {}
+  let nextId = 1
+
+  const requireConnection = () => {
+    if (data.isOffline) throw new Error('Offline')
+  }
+
+  const authGateway: AuthGateway = {
+    onSessionChange(listener) {
+      emitSession = listener
+      queueMicrotask(() => listener(signedIn))
+    },
+    async signIn(credentials) {
+      attempts.push(credentials)
+      if (signInResult === 'signed-in') emitSession(true)
+      return signInResult
+    },
+    async signOut() {
+      emitSession(false)
+    },
+  }
+
+  function inMemoryRepository<Item extends { id: string, isArchived: boolean }, Draft>(
+    items: Item[], validate: (draft: Draft, id?: string) => void = () => {},
+  ) {
+    const change = (id: string, changes: object) => {
+      requireConnection()
+      const index = items.findIndex((item) => item.id === id)
+      items[index] = { ...items[index], ...changes }
+      return items[index]
+    }
+    return {
+      async list() {
+        requireConnection()
+        return [...items]
+      },
+      async create(draft: Draft) {
+        requireConnection()
+        validate(draft)
+        const item = { ...draft, id: `new-${nextId++}`, isArchived: false } as unknown as Item
+        items.push(item)
+        return item
+      },
+      async update(id: string, draft: Draft) {
+        validate(draft, id)
+        return change(id, draft as object)
+      },
+      setArchived: async (id: string, isArchived: boolean) => change(id, { isArchived }),
+    }
+  }
+
+  const history = createMemoryHistory()
+  history.replace(path)
+  const router = createAppRouter(history)
+  const wrapper = mount(App, {
+    attachTo: document.body,
+    global: {
+      plugins: [createPinia(), router],
+      provide: {
+        [authGatewayKey as symbol]: authGateway,
+        [accountRepositoryKey as symbol]: inMemoryRepository(data.accounts),
+        [categoryRepositoryKey as symbol]: inMemoryRepository(
+          data.categories,
+          (draft: { name: string }, id?: string) => {
+            if (data.categories.some((c) => c.id !== id && c.name === draft.name)) {
+              throw new DuplicateCategoryError()
+            }
+          },
+        ),
+        [transactionRepositoryKey as symbol]: {
+          async listBetween(from: Date, to: Date) {
+            requireConnection()
+            return data.transactions.filter((t) => t.occurredAt >= from && t.occurredAt < to)
+          },
+          async balances() {
+            requireConnection()
+            return data.accounts.map((account) => ({
+              accountId: account.id,
+              balance: data.transactions
+                .filter((t) => t.accountId === account.id)
+                .reduce((sum, t) => sum + (t.type === 'income' ? t.amount : -t.amount), account.initialBalance),
+            }))
+          },
+          async addManual(draft: object) {
+            requireConnection()
+            const transaction = {
+              ...draft, id: `new-${nextId++}`, status: 'confirmed', source: 'manual', merchant: null,
+            } as Transaction
+            data.transactions.push(transaction)
+            return transaction
+          },
+          async update(id: string, draft: object) {
+            requireConnection()
+            await data.updateGate
+            const index = data.transactions.findIndex((t) => t.id === id)
+            data.transactions[index] = { ...data.transactions[index], ...draft } as Transaction
+            return data.transactions[index]
+          },
+          async remove(id: string) {
+            requireConnection()
+            data.transactions = data.transactions.filter((t) => t.id !== id)
+          },
+        },
+      },
+    },
+  })
+  await router.isReady()
+  await flushPromises()
+
+  return {
+    attempts,
+    data,
+    router,
+    wrapper,
+    emitSession: (value: boolean) => emitSession(value),
+    page: () => router.currentRoute.value.name,
+    async press(name: string) {
+      const button = wrapper.findAll('button, a')
+        .find((b) => (b.attributes('aria-label') ?? b.text()) === name)
+      if (!button) throw new Error(`No button named "${name}"`)
+      await button.trigger('click')
+      await flushPromises()
+    },
+    async submit() {
+      await wrapper.get('form').trigger('submit')
+      await flushPromises()
+    },
+  }
+}

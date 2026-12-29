@@ -1,0 +1,67 @@
+import { expect, it } from 'vitest'
+import { fakeSupabase } from '@/app/testing/fake-supabase'
+import { createSupabaseTransactionRepository } from './supabase-transaction-repository'
+
+const occurredAt = new Date('2026-12-29T11:00:00.000Z')
+const row = {
+  id: 't1', status: 'confirmed', type: 'expense', amount: 12.5, account_id: 'a1', category_id: 'c1',
+  suggested_category_id: null, merchant: null, note: null, source: 'manual',
+  occurred_at: '2026-12-29T11:00:00+00:00',
+}
+
+it('stores a manual movement as confirmed', async () => {
+  const { client, requests } = fakeSupabase(row)
+  const transaction = await createSupabaseTransactionRepository(client)
+    .addManual({
+      type: 'expense', amount: 1250, accountId: 'a1', categoryId: 'c1', note: 'Regalo', occurredAt,
+    })
+
+  expect(requests[0].body).toEqual({
+    status: 'confirmed', source: 'manual', type: 'expense', amount: 12.5,
+    account_id: 'a1', category_id: 'c1', note: 'Regalo', occurred_at: '2026-12-29T11:00:00.000Z',
+  })
+  expect(transaction).toMatchObject({ id: 't1', status: 'confirmed', amount: 1250, categoryId: 'c1', occurredAt })
+})
+
+it('lists a period, newest first, including pending payments without an account', async () => {
+  const { client, requests } = fakeSupabase([
+    { ...row, status: 'pending', account_id: null, category_id: null, suggested_category_id: 'c1' },
+  ])
+  const [pending] = await createSupabaseTransactionRepository(client)
+    .listBetween(new Date('2026-12-01T00:00:00Z'), new Date('2027-01-01T00:00:00Z'))
+
+  const query = requests[0].url.searchParams
+  expect(query.getAll('occurred_at')).toEqual(['gte.2026-12-01T00:00:00.000Z', 'lt.2027-01-01T00:00:00.000Z'])
+  expect(query.get('order')).toBe('occurred_at.desc')
+  expect(pending).toMatchObject({ status: 'pending', accountId: null, suggestedCategoryId: 'c1' })
+})
+
+it('updates only the editable fields of one movement', async () => {
+  const { client, requests } = fakeSupabase({ ...row, amount: 25 })
+  const updated = await createSupabaseTransactionRepository(client).update('t1', {
+    type: 'expense', amount: 2500, accountId: 'a1', categoryId: 'c1', note: null, occurredAt,
+  })
+
+  expect(requests[0].method).toBe('PATCH')
+  expect(requests[0].url.searchParams.get('id')).toBe('eq.t1')
+  expect(requests[0].body).toEqual({
+    amount: 25, account_id: 'a1', category_id: 'c1', note: null, occurred_at: '2026-12-29T11:00:00.000Z',
+  })
+  expect(updated.amount).toBe(2500)
+})
+
+it('removes one movement', async () => {
+  const { client, requests } = fakeSupabase(null)
+  await createSupabaseTransactionRepository(client).remove('t1')
+
+  expect(requests[0].method).toBe('DELETE')
+  expect(requests[0].url.searchParams.get('id')).toBe('eq.t1')
+})
+
+it('reads the balance of each account', async () => {
+  const { client, requests } = fakeSupabase([{ account_id: 'a1', balance: 747.12 }])
+  const balances = await createSupabaseTransactionRepository(client).balances()
+
+  expect(requests[0].url.pathname).toBe('/rest/v1/rpc/account_balances')
+  expect(balances).toEqual([{ accountId: 'a1', balance: 74712 }])
+})
