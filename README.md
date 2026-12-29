@@ -36,6 +36,20 @@ pnpm supabase login
 
 El registro de usuarios está cerrado: las cuentas se crean desde el panel, en **Authentication → Users**.
 
+## Releases
+
+Subir cambios a `main` no toca producción: se despliega al publicar una release en GitHub.
+
+1. Sube los cambios a `main`.
+2. Si hay migraciones nuevas, aplícalas antes en Supabase (`pnpm supabase db push`); la release no lo hace.
+3. En GitHub, **Releases → Draft a new release**, crea la etiqueta (por ejemplo `v1.0.0`) y publícala.
+
+El workflow [release.yml](.github/workflows/release.yml) ejecuta lint y tests y, si pasan, despliega en Vercel. Los borradores y las pre-releases no despliegan; una pre-release despliega cuando pasa a ser release estable.
+
+Necesita tres secretos en **Settings → Secrets and variables → Actions**: `VERCEL_TOKEN` (se crea en la cuenta de Vercel), `VERCEL_ORG_ID` y `VERCEL_PROJECT_ID` (están en `.vercel/project.json` tras `vercel link`).
+
+En Vercel, `VITE_SUPABASE_URL` y `VITE_SUPABASE_PUBLISHABLE_KEY` deben ser de tipo **Config**, no Secret: el workflow no puede leer las Secret y se detiene.
+
 ## Arquitectura
 
 El código se organiza por dominio (*screaming architecture*): las carpetas muestran qué hace la app, no con qué está hecha.
