@@ -4,9 +4,11 @@ import { computed, ref } from 'vue'
 import { RouterLink } from 'vue-router'
 import { useAccountsStore } from '@/modules/accounts/application/accounts-store'
 import { useCategoriesStore } from '@/modules/categories/application/categories-store'
+import { DEFAULT_COLOR } from '@/modules/categories/ui/category-appearance'
 import { useTransactionsStore } from '@/modules/transactions/application/transactions-store'
 import {
   balancesForMonth,
+  groupByCategory,
   summarize,
   type ConfirmedTransaction,
   type Transaction,
@@ -34,6 +36,15 @@ const summary = computed(() => {
     accounts.accounts, transactions.balances, transactions.transactions, transactions.month)
   return summarize(movements.value, balances.filter(isShown))
 })
+const slices = computed(() => groupByCategory(movements.value)
+  .filter(({ type }) => type === 'expense')
+  .map(({ categoryId, total }) => ({
+    key: categoryId ?? 'pending',
+    amount: total,
+    color: categoryId
+      ? categories.categories.find(({ id }) => id === categoryId)?.color ?? DEFAULT_COLOR
+      : null,
+  })))
 const today = new Date()
 const isCurrentMonth = computed(() => transactions.month.getFullYear() === today.getFullYear()
   && transactions.month.getMonth() === today.getMonth())
@@ -80,7 +91,7 @@ const editing = ref<ConfirmedTransaction>()
         </button>
       </nav>
       <AccountSummary
-        v-if="state === 'ready'" v-bind="summary"
+        v-if="state === 'ready'" v-bind="summary" :slices="slices"
         :available-label="isCurrentMonth ? 'Disponible' : 'Disponible al cerrar'"
       />
     </div>

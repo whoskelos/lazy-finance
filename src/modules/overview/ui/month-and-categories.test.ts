@@ -60,3 +60,35 @@ it('keeps a movement added from a past month out of its closing figures', async 
 
   expect(summary(app)).toContain('980,00 €')
 })
+
+const slices = (app: App) => app.wrapper.findAll('.summary__slice')
+  .map((slice) => [slice.attributes('stroke'), Number(slice.attributes('data-percentage'))])
+
+it('splits the spent part of the ring by category, with pending payments striped', async () => {
+  const app = await openApp('/', {
+    signedIn: true,
+    accounts: [{ ...LEISURE, initialBalance: 100000 }],
+    categories: [{ ...FOOD, color: '#E27D72' }, { ...FOOD, id: 'gifts', name: 'Regalos', color: '#6FA8DC' }],
+    transactions: [
+      movement({ amount: 10000 }),
+      movement({ id: 't2', amount: 20000, categoryId: 'gifts' }),
+      movement({ id: 't3', status: 'pending', amount: 10000, source: 'applepay' }),
+    ],
+  })
+
+  // The account holds 1.000 € before spending; 400 € of it is gone.
+  expect(slices(app)).toEqual([
+    ['#6FA8DC', 20],
+    ['#E27D72', 10],
+    [expect.stringMatching(/^url\(#.+\)$/), 10],
+  ])
+  expect(app.wrapper.get('.summary__percentage').text()).toContain('40 %')
+})
+
+it('shows the category icon once, on the group and not on each of its movements', async () => {
+  const app = await open()
+  const food = app.wrapper.findAll('.groups details')[1]
+
+  expect(food.findAll('summary svg.lucide-shopping-basket')).toHaveLength(1)
+  expect(food.findAll('.movements svg')).toHaveLength(0)
+})

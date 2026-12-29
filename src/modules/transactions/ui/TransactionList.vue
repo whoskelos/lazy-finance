@@ -5,7 +5,7 @@ import CategoryIcon from '@/modules/categories/ui/CategoryIcon.vue'
 import { formatEuros } from '@/shared/money/money'
 import type { ConfirmedTransaction, Transaction } from '../domain/transaction'
 
-/** `grouped` drops the category name from titles, as the group already shows it. */
+/** `grouped` drops the category name and icon, as the group already shows them. */
 const { grouped } = defineProps<{ transactions: Transaction[], grouped?: boolean }>()
 const emit = defineEmits<{ edit: [transaction: ConfirmedTransaction] }>()
 
@@ -39,11 +39,11 @@ function detailsOf(transaction: Transaction) {
     <li v-for="transaction in transactions" :key="transaction.id" class="movements__item">
       <!-- Pending payments are reviewed, not edited. -->
       <component
-        :is="transaction.status === 'confirmed' ? 'button' : 'div'" class="movements__row"
+        :is="transaction.status === 'confirmed' ? 'button' : 'div'" class="movements__row" :class="{ 'movements__row--grouped': grouped }"
         :type="transaction.status === 'confirmed' ? 'button' : undefined"
         @click="transaction.status === 'confirmed' && emit('edit', transaction)"
       >
-        <CategoryIcon :category="categoryOf(transaction)" />
+        <CategoryIcon v-if="!grouped" :category="categoryOf(transaction)" />
         <span class="movements__text">
           {{ titleOf(transaction) }}
           <span class="movements__details">{{ detailsOf(transaction) }}</span>
@@ -78,6 +78,10 @@ function detailsOf(transaction: Transaction) {
   border: 0;
   background: none;
   text-align: left;
+}
+
+.movements__row--grouped {
+  grid-template-columns: 1fr auto;
 }
 
 .movements__text {
