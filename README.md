@@ -38,13 +38,34 @@ El registro de usuarios está cerrado: las cuentas se crean desde el panel, en *
 
 ## Releases
 
-Subir cambios a `main` no toca producción: se despliega al publicar una release en GitHub.
+Subir cambios a `main` no toca producción: se despliega al publicar una release en GitHub. `main` debe poder desplegarse siempre; el workflow [ci.yml](.github/workflows/ci.yml) ejecuta lint, tests y build en cada push a `main` y en cada pull request.
 
-1. Sube los cambios a `main`.
-2. Si hay migraciones nuevas, aplícalas antes en Supabase (`pnpm supabase db push`); la release no lo hace.
-3. En GitHub, **Releases → Draft a new release**, crea la etiqueta (por ejemplo `v1.0.0`) y publícala.
+### Versiones
 
-El workflow [release.yml](.github/workflows/release.yml) ejecuta lint y tests y, si pasan, despliega en Vercel. Los borradores y las pre-releases no despliegan; una pre-release despliega cuando pasa a ser release estable.
+[Versionado Semántico](https://semver.org/lang/es/), `MAYOR.MENOR.PARCHE`:
+
+| Cambio | Cuándo | Ejemplo |
+|---|---|---|
+| Mayor | Rompe la compatibilidad | 1.4.2 → 2.0.0 |
+| Menor | Funcionalidad nueva compatible (`feat:`) | 1.4.2 → 1.5.0 |
+| Parche | Corrección de errores (`fix:`) | 1.4.2 → 1.4.3 |
+
+Los commits siguen Conventional Commits y cada cambio visible se anota en [CHANGELOG.md](CHANGELOG.md), bajo `Unreleased`. Las preliminares (`2.0.0-beta.1`, `2.0.0-rc.1`) se marcan como pre-release en GitHub y no despliegan.
+
+### Publicar
+
+1. En `CHANGELOG.md`, convierte `Unreleased` en `## [X.Y.Z] - AAAA-MM-DD`, deja un `Unreleased` vacío y actualiza los enlaces del final.
+2. Pon la misma versión en `package.json`, haz commit y súbelo a `main`.
+3. Si hay migraciones nuevas, aplícalas en Supabase (`pnpm supabase db push`); la release no lo hace.
+4. En GitHub, **Releases → Draft a new release**, crea la etiqueta `vX.Y.Z` y publícala.
+
+El workflow falla si la etiqueta, `package.json` y `CHANGELOG.md` no coinciden.
+
+### Volver atrás
+
+Publica un parche con la corrección. Si es urgente, vuelve a ejecutar en **Actions** el workflow de la release anterior (GitHub lo permite durante 30 días). Las migraciones de la base de datos no se deshacen, así que deben ser compatibles con la versión anterior.
+
+El workflow [release.yml](.github/workflows/release.yml) ejecuta lint y tests y, si pasan, despliega en Vercel. Los borradores y las pre-releases no despliegan; para pasar a estable, publica una release nueva `vX.Y.Z`.
 
 Necesita tres secretos en **Settings → Secrets and variables → Actions**: `VERCEL_TOKEN` (se crea en la cuenta de Vercel), `VERCEL_ORG_ID` y `VERCEL_PROJECT_ID` (están en `.vercel/project.json` tras `vercel link`).
 

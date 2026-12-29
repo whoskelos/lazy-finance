@@ -1,5 +1,5 @@
 import { flushPromises } from '@vue/test-utils'
-import { expect, it } from 'vitest'
+import { expect, it, vi, afterEach } from 'vitest'
 import { openApp } from './testing/open-app'
 
 async function submitLogin(wrapper: Awaited<ReturnType<typeof openApp>>['wrapper']) {
@@ -65,4 +65,20 @@ it('returns to the login page when the session expires', async () => {
   app.emitSession(false)
 
   await expect.poll(() => app.page()).toBe('login')
+})
+
+afterEach(() => vi.unstubAllGlobals())
+
+it('reloads into a page whose code a new release has removed', async () => {
+  const assign = vi.fn()
+  vi.stubGlobal('location', { assign })
+  const app = await openApp('/', { signedIn: true })
+  app.router.addRoute({
+    path: '/settings', name: 'settings',
+    component: () => Promise.reject(new TypeError('Failed to fetch dynamically imported module')),
+  })
+
+  await app.press('Ajustes')
+
+  expect(assign).toHaveBeenCalledWith('/settings')
 })

@@ -1,5 +1,6 @@
 import { expect, it } from 'vitest'
 import { openApp } from '@/app/testing/open-app'
+import { version } from '../../../../package.json'
 
 const openSettings = () => openApp('/settings', { signedIn: true })
 
@@ -62,4 +63,10 @@ it('explains a repeated category name', async () => {
   await app.submit()
 
   expect(app.wrapper.get('[role=alert]').text()).toBe('Ya tienes una categoría con ese nombre.')
+})
+
+it('shows which version is running', async () => {
+  const app = await openSettings()
+
+  expect(app.wrapper.get('main').text()).toContain(`Versión ${version}`)
 })

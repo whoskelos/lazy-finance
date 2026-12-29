@@ -10,6 +10,7 @@ import CategoriesSection from '@/modules/categories/ui/CategoriesSection.vue'
 import LoadError from '@/shared/ui/LoadError.vue'
 import { useLoader } from '@/shared/vue/use-loader'
 
+const version = __APP_VERSION__
 const accounts = useAccountsStore()
 const categories = useCategoriesStore()
 
@@ -31,6 +32,7 @@ const { state, load } = useLoader(() => Promise.all([accounts.load(), categories
       <ApplePaySection />
     </template>
     <SignOutButton class="settings__sign-out" />
+    <p class="settings__version">Versión {{ version }}</p>
   </main>
 </template>
 
@@ -57,6 +59,12 @@ const { state, load } = useLoader(() => Promise.all([accounts.load(), categories
   margin: 0;
   font-size: 1.75rem;
   font-weight: 650;
+}
+
+.settings__version {
+  margin: 16px 0 0;
+  color: var(--color-text-muted);
+  font-size: 0.875rem;
 }
 
 .settings__sign-out {

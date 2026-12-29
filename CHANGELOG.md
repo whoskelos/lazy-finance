@@ -1,0 +1,33 @@
+# Changelog
+
+Todos los cambios relevantes de este proyecto se documentan en este archivo.
+
+El formato se basa en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/), y el proyecto sigue [Versionado Semántico](https://semver.org/lang/es/).
+
+## [Unreleased]
+
+## [1.1.0] - 2026-12-29
+
+### Added
+
+- La versión instalada se muestra en Ajustes.
+
+### Fixed
+
+- La app instalada ya no se queda sin responder al abrir una pantalla después de publicar una versión nueva.
+
+## [1.0.0] - 2026-12-29
+
+### Added
+
+- Inicio de sesión con correo y contraseña, con el registro cerrado.
+- Cuentas y categorías: crear, editar, archivar y restaurar.
+- Gastos e ingresos manuales con concepto: añadir, editar y eliminar.
+- Resumen del mes con total, gastado y disponible, anillo por categorías y movimientos agrupados.
+- Opción por cuenta para empezar de cero cada mes.
+- Pantalla para generar y revocar el token del Atajo de Apple Pay.
+- App instalable (PWA).
+
+[unreleased]: https://github.com/whoskelos/lazy-finance/compare/v1.1.0...HEAD
+[1.1.0]: https://github.com/whoskelos/lazy-finance/compare/v1.0.0...v1.1.0
+[1.0.0]: https://github.com/whoskelos/lazy-finance/releases/tag/v1.0.0

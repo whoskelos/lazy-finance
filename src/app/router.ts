@@ -35,5 +35,11 @@ export function createAppRouter(history: RouterHistory) {
     if (session.isSignedIn && to.name === 'login') return { name: 'overview' }
   })
 
+  // A release renames the files of each page, so an app left open cannot load the old ones.
+  // Loading the address again fetches the new version. The first page is left alone to avoid loops.
+  router.onError((_error, to, from) => {
+    if (from.matched.length) window.location.assign(to.fullPath)
+  })
+
   return router
 }
