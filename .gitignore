@@ -33,3 +33,4 @@ docs/
 # Local AI tooling
 .claude/
 .atl/
+.vercel
