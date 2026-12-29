@@ -6,6 +6,8 @@ El formato se basa en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/
 
 ## [Unreleased]
 
+## [1.3.0] - 2026-12-29
+
 ### Added
 
 - Vinculación de tarjetas de Apple Pay a cuentas, también para los pagos sin confirmar ya recibidos.
@@ -40,7 +42,8 @@ El formato se basa en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/
 - Pantalla para generar y revocar el token del Atajo de Apple Pay.
 - App instalable (PWA).
 
-[unreleased]: https://github.com/whoskelos/lazy-finance/compare/v1.2.0...HEAD
+[unreleased]: https://github.com/whoskelos/lazy-finance/compare/v1.3.0...HEAD
+[1.3.0]: https://github.com/whoskelos/lazy-finance/compare/v1.2.0...v1.3.0
 [1.2.0]: https://github.com/whoskelos/lazy-finance/compare/v1.1.0...v1.2.0
 [1.1.0]: https://github.com/whoskelos/lazy-finance/compare/v1.0.0...v1.1.0
 [1.0.0]: https://github.com/whoskelos/lazy-finance/releases/tag/v1.0.0
