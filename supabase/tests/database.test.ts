@@ -202,6 +202,23 @@ it('deletes all of a user\'s data with the user', async () => {
 })
 
 describe('card linking', () => {
+  it('leaves confirmed payments on their account when a card is linked or relinked', async () => {
+    const paidFrom = await createAccount(ANA)
+    const linked = await createAccount(ANA)
+    const relinked = await createAccount(ANA)
+    const [{ id: category }] = await asUser<{ id: string }>(ANA,
+      `insert into categories (name, type) values ('Peajes', 'expense') returning id`)
+    const id = await ingest(await createToken(ANA))
+    await asUser(ANA, 'select confirm_transaction($1, 12.5, $2, $3)', [id, paidFrom, category])
+    const accounts = () => asUser(ANA, 'select account_id from transactions')
+
+    await asUser(ANA, `insert into cards (name, account_id) values ('Visa', $1)`, [linked])
+    expect(await accounts()).toEqual([{ account_id: paidFrom }])
+
+    await asUser(ANA, 'update cards set account_id = $1', [relinked])
+    expect(await accounts()).toEqual([{ account_id: paidFrom }])
+  })
+
   it('moves the unconfirmed payments of a card together with its link', async () => {
     const first = await createAccount(ANA)
     const second = await createAccount(ANA)
