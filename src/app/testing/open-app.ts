@@ -7,6 +7,8 @@ import { ingestTokenRepositoryKey } from '@/modules/apple-pay/application/ingest
 import type { IngestToken } from '@/modules/apple-pay/domain/ingest-token'
 import { accountRepositoryKey } from '@/modules/accounts/application/accounts-store'
 import type { Account } from '@/modules/accounts/domain/account'
+import { cardRepositoryKey } from '@/modules/accounts/application/card-repository-key'
+import type { Card } from '@/modules/accounts/domain/card'
 import { authGatewayKey } from '@/modules/auth/application/session-store'
 import type { AuthGateway, SignInResult } from '@/modules/auth/domain/auth-gateway'
 import { categoryRepositoryKey } from '@/modules/categories/application/categories-store'
@@ -38,6 +40,9 @@ interface Options {
   categories?: Category[]
   transactions?: Transaction[]
   token?: IngestToken
+  cards?: Card[]
+  /** Cards named by the payments received so far. */
+  cardNames?: string[]
 }
 
 export type App = Awaited<ReturnType<typeof openApp>>
@@ -53,6 +58,7 @@ export async function openApp(path: string, options: Options = {}) {
     transactions: [...options.transactions ?? []],
     isOffline: false,
     token: options.token ?? null as IngestToken | null,
+    cards: [...options.cards ?? []],
     issuedTokens: 0,
     /** Set it to save a token change but lose the answer. */
     loseTokenResponse: false,
@@ -133,6 +139,26 @@ export async function openApp(path: string, options: Options = {}) {
       plugins: [createPinia(), router],
       provide: {
         [authGatewayKey as symbol]: authGateway,
+        [cardRepositoryKey as symbol]: {
+          async list() {
+            requireConnection()
+            return [...data.cards]
+          },
+          async seenNames() {
+            requireConnection()
+            return options.cardNames ?? []
+          },
+          async link(name: string, accountId: string) {
+            requireConnection()
+            const card = { id: data.cards.find((c) => c.name === name)?.id ?? `card-${nextId++}`, name, accountId }
+            data.cards = [...data.cards.filter((c) => c.name !== name), card]
+            return card
+          },
+          async unlink(id: string) {
+            requireConnection()
+            data.cards = data.cards.filter((c) => c.id !== id)
+          },
+        },
         [ingestTokenRepositoryKey as symbol]: {
           endpoint: 'https://example.test/functions/v1/ingest-payment',
           async active() {

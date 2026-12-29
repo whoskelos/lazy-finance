@@ -200,3 +200,35 @@ it('deletes all of a user\'s data with the user', async () => {
   const { rows } = await db.query('select id from transactions union all select id from accounts')
   expect(rows).toHaveLength(0)
 })
+
+describe('card linking', () => {
+  it('moves the unconfirmed payments of a card together with its link', async () => {
+    const first = await createAccount(ANA)
+    const second = await createAccount(ANA)
+    const token = await createToken(ANA)
+    await ingest(token)
+    await ingest(token, 5, 'Bar', 'Otra')
+    const accountOf = () => asUser(ANA, 'select account_id from transactions order by amount')
+
+    await asUser(ANA, `insert into cards (name, account_id) values ('Visa', $1)`, [first])
+    expect(await accountOf()).toEqual([{ account_id: null }, { account_id: first }])
+
+    await asUser(ANA, 'update cards set account_id = $1', [second])
+    expect(await accountOf()).toEqual([{ account_id: null }, { account_id: second }])
+  })
+
+  it('lets a user relink a card without duplicating it', async () => {
+    const first = await createAccount(ANA)
+    const second = await createAccount(ANA)
+    const link = (account: string) => asUser(ANA,
+      `insert into cards (name, account_id) values ('Visa', $1)
+       on conflict (user_id, name) do update set account_id = excluded.account_id`, [account])
+
+    await link(first)
+    await link(second)
+
+    expect(await asUser(ANA, 'select account_id from cards')).toEqual([{ account_id: second }])
+    await expect(asUser(LUIS, `insert into cards (name, account_id) values ('Visa', $1)`, [second]))
+      .rejects.toThrow(/foreign key/)
+  })
+})

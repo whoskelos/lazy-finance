@@ -6,6 +6,10 @@ El formato se basa en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/
 
 ## [Unreleased]
 
+### Added
+
+- Vinculación de tarjetas de Apple Pay a cuentas, también para los pagos sin confirmar ya recibidos.
+
 ## [1.2.0] - 2026-12-29
 
 ### Added

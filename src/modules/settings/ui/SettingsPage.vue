@@ -4,6 +4,7 @@ import { RouterLink } from 'vue-router'
 import ApplePaySection from '@/modules/apple-pay/ui/ApplePaySection.vue'
 import { useAccountsStore } from '@/modules/accounts/application/accounts-store'
 import AccountsSection from '@/modules/accounts/ui/AccountsSection.vue'
+import CardsSection from '@/modules/accounts/ui/CardsSection.vue'
 import SignOutButton from '@/modules/auth/ui/SignOutButton.vue'
 import { useCategoriesStore } from '@/modules/categories/application/categories-store'
 import CategoriesSection from '@/modules/categories/ui/CategoriesSection.vue'
@@ -27,6 +28,7 @@ const { state, load } = useLoader(() => Promise.all([accounts.load(), categories
     <p v-else-if="state === 'loading'">Cargando…</p>
     <template v-else>
       <AccountsSection />
+      <CardsSection />
       <CategoriesSection type="expense" />
       <CategoriesSection type="income" />
       <ApplePaySection />
