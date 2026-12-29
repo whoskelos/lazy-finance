@@ -5,6 +5,8 @@ import {
   monthRange,
   signedAmount,
   type AccountBalance,
+  type Confirmation,
+  type PendingTransaction,
   type ManualTransactionDraft,
   type Transaction,
   type TransactionRepository,
@@ -22,18 +24,54 @@ export const useTransactionsStore = defineStore('transactions', () => {
   const month = ref(monthRange(new Date()).from)
   let range = monthRange(new Date())
 
-  async function loadMonth(date: Date) {
-    range = monthRange(date)
-    month.value = range.from
-    const [listed, current, later] = await Promise.all([
-      repository.listBetween(range.from, range.to),
-      repository.balances(),
-      range.to <= new Date() ? repository.netSince(range.to) : [],
-    ])
+  let latestLoad = 0
+  let appliedLoads = 0
+  let changes = 0
+  let newest: Promise<void> = Promise.resolve()
+
+  /** Resolves once the screen holds the newest load, even if this one was replaced. */
+  function loadMonth(date: Date): Promise<void> {
+    newest = fetchMonth(date, ++latestLoad)
+    return newest
+  }
+
+  async function fetchMonth(date: Date, load: number): Promise<void> {
+    const changesBefore = changes
+    const shown = monthRange(date)
+    range = shown
+    month.value = shown.from
+    let response
+    try {
+      response = await Promise.all([
+        repository.listBetween(shown.from, shown.to),
+        repository.balances(),
+        shown.to <= new Date() ? repository.netSince(shown.to) : [],
+      ])
+    } catch (error) {
+      if (load !== latestLoad) return newest
+      throw error
+    }
+    if (load !== latestLoad) return newest
+    // A save made meanwhile would be missing from this answer.
+    if (changes !== changesBefore) return loadMonth(date)
+    const [listed, current, later] = response
+    appliedLoads++
     transactions.value = listed
     balances.value = current
     // A past month shows the balances it closed with.
     for (const { accountId, balance } of later) shift(accountId, -balance)
+  }
+
+  /**
+   * Applies a successful save in memory. A load that landed while saving may already
+   * include it, so then the month is read again instead of counting it twice.
+   */
+  async function save<T>(request: () => Promise<T>, apply: (result: T) => void) {
+    const loadsBefore = appliedLoads
+    const result = await request()
+    if (appliedLoads === loadsBefore) return apply(result)
+    changes++
+    await loadMonth(month.value).catch(() => apply(result))
   }
 
   /**
@@ -48,6 +86,7 @@ export const useTransactionsStore = defineStore('transactions', () => {
 
   /** Keeps the list limited to the loaded month and sorted. */
   function place(id: string, movement?: Transaction) {
+    changes++
     const previous = transactions.value.find((t) => t.id === id)
     if (previous) shift(previous.accountId, -signedAmount(previous))
     // Movements after the shown month do not change what it closed with.
@@ -58,19 +97,24 @@ export const useTransactionsStore = defineStore('transactions', () => {
       .sort((a, b) => b.occurredAt.getTime() - a.occurredAt.getTime())
   }
 
-  async function addManual(draft: ManualTransactionDraft) {
-    const added = await repository.addManual(draft)
-    place(added.id, added)
+  const addManual = (draft: ManualTransactionDraft) =>
+    save(() => repository.addManual(draft), (added) => place(added.id, added))
+
+  async function confirm(pending: PendingTransaction, confirmation: Confirmation) {
+    try {
+      await save(() => repository.confirm(pending, confirmation), (confirmed) => place(pending.id, confirmed))
+    } catch (error) {
+      // It may have been confirmed anyway, and a second confirmation is refused.
+      await loadMonth(month.value).catch(() => {})
+      const isConfirmed = transactions.value.some((t) => t.id === pending.id && t.status === 'confirmed')
+      if (!isConfirmed) throw error
+    }
   }
 
-  async function update(id: string, draft: ManualTransactionDraft) {
-    place(id, await repository.update(id, draft))
-  }
+  const update = (id: string, draft: ManualTransactionDraft) =>
+    save(() => repository.update(id, draft), (updated) => place(id, updated))
 
-  async function remove(id: string) {
-    await repository.remove(id)
-    place(id)
-  }
+  const remove = (id: string) => save(() => repository.remove(id), () => place(id))
 
-  return { month, transactions, balances, loadMonth, addManual, update, remove }
+  return { month, transactions, balances, loadMonth, addManual, confirm, update, remove }
 })

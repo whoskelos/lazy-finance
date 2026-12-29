@@ -3,6 +3,7 @@ import { readonly, ref } from 'vue'
 const VISIBLE_MS = 2500
 
 const message = ref('')
+const error = ref('')
 let timer: ReturnType<typeof setTimeout> | undefined
 
 export function useToast() {
@@ -12,5 +13,14 @@ export function useToast() {
     timer = setTimeout(() => { message.value = '' }, VISIBLE_MS)
   }
 
-  return { message: readonly(message), showToast }
+  /** Stays until dismissed, so a failure cannot go unnoticed. */
+  function showError(text: string) {
+    error.value = text
+  }
+
+  function dismissError() {
+    error.value = ''
+  }
+
+  return { message: readonly(message), error: readonly(error), showToast, showError, dismissError }
 }

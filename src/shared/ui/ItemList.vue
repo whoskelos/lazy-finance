@@ -1,6 +1,7 @@
 <script setup lang="ts" generic="Item extends { id: string, name: string }">
 import { ChevronRight, Plus } from '@lucide/vue'
 import { useSubmission } from '../vue/use-submission'
+import { useToast } from '../vue/use-toast'
 
 /** Editable items, with the archived ones folded below. */
 const props = defineProps<{
@@ -16,6 +17,12 @@ const emit = defineEmits<{ add: [], edit: [item: Item] }>()
 defineSlots<{ default(props: { item: Item }): unknown }>()
 
 const { errorMessage, isSubmitting, submit } = useSubmission(props.describeError)
+const { showToast } = useToast()
+
+const restoreItem = (item: Item) => submit(async () => {
+  await props.restore(item.id)
+  showToast(`Restaurado: ${item.name}`)
+})
 </script>
 
 <template>
@@ -41,7 +48,7 @@ const { errorMessage, isSubmitting, submit } = useSubmission(props.describeError
           <span>{{ item.name }}</span>
           <button
             class="link-button" type="button" :aria-label="`Restaurar ${item.name}`"
-            :disabled="isSubmitting" @click="submit(() => restore(item.id))"
+            :disabled="isSubmitting" @click="restoreItem(item)"
           >Restaurar</button>
         </li>
       </ul>

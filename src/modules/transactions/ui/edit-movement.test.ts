@@ -63,17 +63,6 @@ it('keeps an archived account and category when editing', async () => {
   expect(app.data.transactions).toEqual([EXPENSE])
 })
 
-it('does not edit pending payments', async () => {
-  const app = await openApp('/', {
-    signedIn: true,
-    transactions: [{
-      ...EXPENSE, status: 'pending', source: 'applepay', accountId: null, suggestedCategoryId: null,
-    }],
-  })
-
-  expect(app.wrapper.find('.movements button').exists()).toBe(false)
-})
-
 it('cannot delete while the changes are still being saved', async () => {
   const app = await open()
   await app.press('Eliminar gasto')

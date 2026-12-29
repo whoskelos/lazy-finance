@@ -5,14 +5,13 @@ import { useCategoriesStore } from '@/modules/categories/application/categories-
 import CategoryIcon from '@/modules/categories/ui/CategoryIcon.vue'
 import {
   groupByCategory,
-  type ConfirmedTransaction,
   type Transaction,
 } from '@/modules/transactions/domain/transaction'
 import TransactionList from '@/modules/transactions/ui/TransactionList.vue'
 import { formatEuros } from '@/shared/money/money'
 
 const { transactions, spent } = defineProps<{ transactions: Transaction[], spent: number }>()
-const emit = defineEmits<{ edit: [transaction: ConfirmedTransaction] }>()
+const emit = defineEmits<{ edit: [transaction: Transaction] }>()
 
 const categories = useCategoriesStore()
 

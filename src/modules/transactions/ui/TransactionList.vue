@@ -3,11 +3,11 @@ import { useAccountsStore } from '@/modules/accounts/application/accounts-store'
 import { useCategoriesStore } from '@/modules/categories/application/categories-store'
 import CategoryIcon from '@/modules/categories/ui/CategoryIcon.vue'
 import { formatEuros } from '@/shared/money/money'
-import type { ConfirmedTransaction, Transaction } from '../domain/transaction'
+import type { Transaction } from '../domain/transaction'
 
 /** `grouped` drops the category name and icon, as the group already shows them. */
 const { grouped } = defineProps<{ transactions: Transaction[], grouped?: boolean }>()
-const emit = defineEmits<{ edit: [transaction: ConfirmedTransaction] }>()
+const emit = defineEmits<{ edit: [transaction: Transaction] }>()
 
 const accounts = useAccountsStore()
 const categories = useCategoriesStore()
@@ -37,11 +37,10 @@ function detailsOf(transaction: Transaction) {
 <template>
   <ul class="movements">
     <li v-for="transaction in transactions" :key="transaction.id" class="movements__item">
-      <!-- Pending payments are reviewed, not edited. -->
-      <component
-        :is="transaction.status === 'confirmed' ? 'button' : 'div'" class="movements__row" :class="{ 'movements__row--grouped': grouped }"
-        :type="transaction.status === 'confirmed' ? 'button' : undefined"
-        @click="transaction.status === 'confirmed' && emit('edit', transaction)"
+      <!-- Opening a pending payment reviews it. -->
+      <button
+        class="movements__row" :class="{ 'movements__row--grouped': grouped }"
+        type="button" @click="emit('edit', transaction)"
       >
         <CategoryIcon v-if="!grouped" :category="categoryOf(transaction)" />
         <span class="movements__text">
@@ -51,7 +50,7 @@ function detailsOf(transaction: Transaction) {
         <strong class="movements__amount" :class="{ 'movements__amount--income': transaction.type === 'income' }">
           {{ transaction.type === 'income' ? '+' : '' }}{{ formatEuros(transaction.amount) }}
         </strong>
-      </component>
+      </button>
     </li>
   </ul>
 </template>

@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { ChevronLeft, ChevronRight, Minus, Plus, Settings } from '@lucide/vue'
-import { computed, ref } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import { RouterLink } from 'vue-router'
 import { useAccountsStore } from '@/modules/accounts/application/accounts-store'
 import { useCategoriesStore } from '@/modules/categories/application/categories-store'
@@ -10,12 +10,13 @@ import {
   balancesForMonth,
   groupByCategory,
   summarize,
-  type ConfirmedTransaction,
+  type PendingTransaction,
   type Transaction,
 } from '@/modules/transactions/domain/transaction'
 import ManualEntrySheet from '@/modules/transactions/ui/ManualEntrySheet.vue'
 import LoadError from '@/shared/ui/LoadError.vue'
 import { useLoader } from '@/shared/vue/use-loader'
+import { useToast } from '@/shared/vue/use-toast'
 import AccountSummary from './AccountSummary.vue'
 import CategoryGroups from './CategoryGroups.vue'
 
@@ -25,6 +26,12 @@ const transactions = useTransactionsStore()
 
 const { state, load } = useLoader(() =>
   Promise.all([accounts.load(), categories.load(), transactions.loadMonth(transactions.month)]))
+
+const { error: shownError, showError, dismissError } = useToast()
+const REFRESH_ERROR = 'No se pudo actualizar. Comprueba tu conexión.'
+
+onMounted(() => document.addEventListener('visibilitychange', refresh))
+onBeforeUnmount(() => document.removeEventListener('visibilitychange', refresh))
 
 /** The chosen account, or everything, archived accounts included, so no movement disappears. */
 const isShown = ({ accountId }: { accountId: string | null }) =>
@@ -45,15 +52,33 @@ const slices = computed(() => groupByCategory(movements.value)
       ? categories.categories.find(({ id }) => id === categoryId)?.color ?? DEFAULT_COLOR
       : null,
   })))
-const today = new Date()
-const isCurrentMonth = computed(() => transactions.month.getFullYear() === today.getFullYear()
-  && transactions.month.getMonth() === today.getMonth())
+const today = ref(new Date())
+const isSameMonth = (date: Date, other: Date) =>
+  date.getFullYear() === other.getFullYear() && date.getMonth() === other.getMonth()
+const isCurrentMonth = computed(() => isSameMonth(transactions.month, today.value))
 
 const monthName = new Intl.DateTimeFormat('es-ES', { month: 'long' })
 const monthLabel = computed(() => {
   const name = monthName.format(transactions.month)
   return `${name[0].toUpperCase()}${name.slice(1)} ${transactions.month.getFullYear()}`
 })
+
+/** Apple Pay payments arrive while the app is in the background, so it reloads on return. */
+function refresh() {
+  if (document.visibilityState !== 'visible' || state.value !== 'ready') return
+
+  // Someone looking at the current month keeps doing so when a new one starts.
+  const wasCurrent = isCurrentMonth.value
+  today.value = new Date()
+  transactions.loadMonth(wasCurrent ? today.value : transactions.month)
+    .then(() => {
+      if (shownError.value === REFRESH_ERROR) dismissError()
+    })
+    // An unread error of something else matters more.
+    .catch(() => {
+      if (!shownError.value) showError(REFRESH_ERROR)
+    })
+}
 
 function moveMonth(step: number) {
   const { month } = transactions
@@ -62,7 +87,33 @@ function moveMonth(step: number) {
 }
 
 const newEntryType = ref<Transaction['type']>()
-const editing = ref<ConfirmedTransaction>()
+const editing = ref<Transaction>()
+
+/** Oldest first, as they were paid. */
+const pendingPayments = computed(() => movements.value
+  .filter((movement): movement is PendingTransaction => movement.status === 'pending')
+  .reverse())
+const isReviewing = ref(false)
+
+function review() {
+  isReviewing.value = true
+  editing.value = pendingPayments.value[0]
+}
+
+/** Opens one movement on its own, outside any review. */
+function open(movement: Transaction) {
+  isReviewing.value = false
+  editing.value = movement
+}
+
+function showNext() {
+  editing.value = isReviewing.value ? pendingPayments.value[0] : undefined
+}
+
+function dismiss() {
+  isReviewing.value = false
+  editing.value = undefined
+}
 </script>
 
 <template>
@@ -98,10 +149,14 @@ const editing = ref<ConfirmedTransaction>()
     <LoadError v-if="state === 'failed'" @retry="load" />
     <p v-else-if="state === 'loading'" class="overview__note">Cargando…</p>
     <template v-else>
+      <p v-if="pendingPayments.length" class="overview__pending">
+        {{ pendingPayments.length === 1 ? '1 pago' : `${pendingPayments.length} pagos` }} por confirmar
+        <button class="link-button overview__review" type="button" @click="review">Revisar</button>
+      </p>
       <p v-if="!summary.spent" class="overview__note">
         {{ isCurrentMonth ? 'Aún no hay gastos este mes.' : 'No hay gastos en este mes.' }}
       </p>
-      <CategoryGroups :transactions="movements" :spent="summary.spent" @edit="editing = $event" />
+      <CategoryGroups :transactions="movements" :spent="summary.spent" @edit="open" />
     </template>
 
     <div v-if="state === 'ready'" class="overview__bar">
@@ -117,7 +172,11 @@ const editing = ref<ConfirmedTransaction>()
       </div>
     </div>
     <ManualEntrySheet v-if="newEntryType" :type="newEntryType" @close="newEntryType = undefined" />
-    <ManualEntrySheet v-if="editing" :type="editing.type" :transaction="editing" @close="editing = undefined" />
+    <!-- The key gives each payment a fresh form. -->
+    <ManualEntrySheet
+      v-if="editing" :key="editing.id" :type="editing.type" :transaction="editing"
+      @settled="showNext" @close="dismiss"
+    />
   </main>
 </template>
 
@@ -204,6 +263,22 @@ const editing = ref<ConfirmedTransaction>()
 
 .overview__note {
   margin: 8px 0 24px;
+}
+
+.overview__pending {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin: 0 0 8px;
+  padding: 0 14px;
+  border: 1px solid var(--color-accent);
+  border-radius: 12px;
+}
+
+.overview__review {
+  color: var(--color-accent);
+  font-weight: 650;
 }
 
 .overview__bar {

@@ -1,15 +1,20 @@
 <script setup lang="ts">
-import { ref } from 'vue'
+import { getCurrentScope, onScopeDispose, ref } from 'vue'
 import LoadError from '@/shared/ui/LoadError.vue'
 import { injectRequired } from '@/shared/vue/inject-required'
 import { useLoader } from '@/shared/vue/use-loader'
 import { useSubmission } from '@/shared/vue/use-submission'
+import { useToast } from '@/shared/vue/use-toast'
 import { useIngestTokenChanges } from '../application/ingest-token-changes'
 import { ingestTokenRepositoryKey } from '../application/ingest-token-key'
 import type { IngestToken } from '../domain/ingest-token'
 
 const repository = injectRequired(ingestTokenRepositoryKey)
 const changes = useIngestTokenChanges()
+const { showToast, showError } = useToast()
+
+let isGone = false
+if (getCurrentScope()) onScopeDispose(() => { isGone = true })
 
 const active = ref<IngestToken | null>(null)
 /** Kept only while this screen is open: it cannot be read again. */
@@ -41,11 +46,14 @@ const change = (action: () => Promise<void>) => submit(() => changes.run(async (
 const generate = () => change(async () => {
   issued.value = await repository.create()
   active.value = { createdAt: new Date(), lastUsedAt: null }
+  if (isGone) showError('Se generó un token, pero saliste antes de copiarlo. Genera otro en Ajustes.')
+  else showToast('Token generado')
 })
 
 const revoke = () => change(async () => {
   await repository.revoke()
   active.value = null
+  showToast('Token revocado')
 })
 
 async function copy(label: string, value: string) {

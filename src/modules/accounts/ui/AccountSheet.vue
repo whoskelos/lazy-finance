@@ -3,6 +3,7 @@ import { ref } from 'vue'
 import { formatEurosInput, parseEuros } from '@/shared/money/money'
 import BottomSheet from '@/shared/ui/BottomSheet.vue'
 import { useSubmission } from '@/shared/vue/use-submission'
+import { useToast } from '@/shared/vue/use-toast'
 import { useAccountsStore } from '../application/accounts-store'
 import type { Account, AccountType } from '../domain/account'
 import { ACCOUNT_TYPE_LABELS } from './account-types'
@@ -10,6 +11,7 @@ import { ACCOUNT_TYPE_LABELS } from './account-types'
 const { account } = defineProps<{ account?: Account }>()
 const emit = defineEmits<{ close: [] }>()
 
+const { showToast } = useToast()
 const store = useAccountsStore()
 const { errorMessage, isSubmitting, submit } = useSubmission()
 
@@ -37,12 +39,14 @@ function save() {
   }
   return submit(async () => {
     await (account ? store.update(account.id, draft) : store.create(draft))
+    showToast(account ? 'Cuenta actualizada' : 'Cuenta creada')
     emit('close')
   })
 }
 
 const archive = (id: string) => submit(async () => {
   await store.setArchived(id, true)
+  showToast('Cuenta archivada')
   emit('close')
 })
 </script>

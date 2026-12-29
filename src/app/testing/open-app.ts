@@ -12,7 +12,8 @@ import type { AuthGateway, SignInResult } from '@/modules/auth/domain/auth-gatew
 import { categoryRepositoryKey } from '@/modules/categories/application/categories-store'
 import { DuplicateCategoryError, type Category } from '@/modules/categories/domain/category'
 import { transactionRepositoryKey } from '@/modules/transactions/application/transactions-store'
-import type { Transaction } from '@/modules/transactions/domain/transaction'
+import type { ConfirmedTransaction, Transaction } from '@/modules/transactions/domain/transaction'
+import { useToast } from '@/shared/vue/use-toast'
 
 export const LEISURE: Account = {
   id: 'leisure', name: 'Ocio', type: 'leisure', initialBalance: 0, isArchived: false,
@@ -41,6 +42,8 @@ interface Options {
 
 export type App = Awaited<ReturnType<typeof openApp>>
 
+let mounted: { unmount: () => void } | undefined
+
 /** Mounts the whole app on top of in-memory data. */
 export async function openApp(path: string, options: Options = {}) {
   const { signedIn = false, signInResult = 'signed-in' } = options
@@ -53,6 +56,12 @@ export async function openApp(path: string, options: Options = {}) {
     issuedTokens: 0,
     /** Set it to save a token change but lose the answer. */
     loseTokenResponse: false,
+    /** Set it to keep an account or category save in flight. */
+    saveGate: Promise.resolve(),
+    /** Set it to keep the movements of a load in flight. */
+    listGate: Promise.resolve(),
+    /** Set it to confirm a payment but lose the answer. */
+    loseConfirmResponse: false,
     /** Set it to keep a token creation in flight. */
     tokenGate: Promise.resolve(),
     /** Set it to keep an update in flight. */
@@ -96,6 +105,7 @@ export async function openApp(path: string, options: Options = {}) {
         return [...items]
       },
       async create(draft: Draft) {
+        await data.saveGate
         requireConnection()
         validate(draft)
         const item = { createdAt: new Date(), ...draft, id: `new-${nextId++}`, isArchived: false } as unknown as Item
@@ -109,6 +119,10 @@ export async function openApp(path: string, options: Options = {}) {
       setArchived: async (id: string, isArchived: boolean) => change(id, { isArchived }),
     }
   }
+
+  // Earlier apps would keep listening to the document.
+  mounted?.unmount()
+  useToast().dismissError()
 
   const history = createMemoryHistory()
   history.replace(path)
@@ -151,16 +165,22 @@ export async function openApp(path: string, options: Options = {}) {
         [transactionRepositoryKey as symbol]: {
           async listBetween(from: Date, to: Date) {
             requireConnection()
-            return data.transactions.filter((t) => t.occurredAt >= from && t.occurredAt < to)
+            // Read when asked, answered when the gate opens, like a slow response.
+            const rows = data.transactions.filter((t) => t.occurredAt >= from && t.occurredAt < to)
+            await data.listGate
+            return rows
           },
           async balances() {
             requireConnection()
-            return data.accounts.map((account) => ({
-              accountId: account.id,
-              balance: data.transactions
-                .filter((t) => t.accountId === account.id)
-                .reduce((sum, t) => sum + (t.type === 'income' ? t.amount : -t.amount), account.initialBalance),
-            }))
+            const total = (accountId: string | null, initial: number) => data.transactions
+              .filter((t) => t.accountId === accountId)
+              .reduce((sum, t) => sum + (t.type === 'income' ? t.amount : -t.amount), initial)
+            // Like the database, payments without an account come in a row of their own.
+            return [
+              ...data.accounts.map((account) => (
+                { accountId: account.id as string | null, balance: total(account.id, account.initialBalance) })),
+              { accountId: null, balance: total(null, 0) },
+            ]
           },
           async netSince(from: Date) {
             requireConnection()
@@ -175,6 +195,13 @@ export async function openApp(path: string, options: Options = {}) {
             } as Transaction
             data.transactions.push(transaction)
             return transaction
+          },
+          async confirm(pending: Transaction, confirmation: object) {
+            requireConnection()
+            const confirmed = { ...pending, ...confirmation, status: 'confirmed' } as ConfirmedTransaction
+            data.transactions[data.transactions.findIndex((t) => t.id === pending.id)] = confirmed
+            if (data.loseConfirmResponse) throw new Error('Lost response')
+            return confirmed
           },
           async update(id: string, draft: object) {
             requireConnection()
@@ -191,6 +218,7 @@ export async function openApp(path: string, options: Options = {}) {
       },
     },
   })
+  mounted = wrapper
   await router.isReady()
   await flushPromises()
 

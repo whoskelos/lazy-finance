@@ -1,0 +1,161 @@
+import { flushPromises } from '@vue/test-utils'
+import { expect, it } from 'vitest'
+import { FOOD, LEISURE, openApp, SALARY, type App } from '@/app/testing/open-app'
+import type { PendingTransaction } from '../domain/transaction'
+
+const now = new Date()
+const payment = (changes: Partial<PendingTransaction> = {}): PendingTransaction => ({
+  id: 'p1', status: 'pending', type: 'expense', amount: 135, accountId: null, suggestedCategoryId: null,
+  merchant: 'Panadería', note: null, source: 'applepay',
+  occurredAt: new Date(now.getFullYear(), now.getMonth(), 1, 0, 0, 1), ...changes,
+})
+
+const open = (...transactions: PendingTransaction[]) => openApp('/', {
+  signedIn: true,
+  accounts: [{ ...LEISURE, initialBalance: 10000 }],
+  categories: [FOOD, SALARY],
+  transactions,
+})
+
+const sheetTitle = (app: App) => app.wrapper.get('dialog h2').text()
+const checked = (app: App) => app.wrapper.find('input[name=category]:checked')
+
+it('says how many payments await confirmation', async () => {
+  expect((await open()).wrapper.text()).not.toContain('por confirmar')
+  expect((await open(payment())).wrapper.text()).toContain('1 pago por confirmar')
+  expect((await open(payment(), payment({ id: 'p2' }))).wrapper.text()).toContain('2 pagos por confirmar')
+})
+
+it('confirms a payment with its category, account and concept, keeping its time', async () => {
+  const pending = payment()
+  const app = await open(pending)
+  await app.press('Revisar')
+  expect(sheetTitle(app)).toBe('Confirmar gasto')
+  expect(app.wrapper.get('dialog').text()).toContain('Panadería')
+
+  await app.wrapper.get('input[name=category][value=food]').setValue(true)
+  await app.wrapper.get('input[name=note]').setValue('Pan')
+  await app.submit()
+
+  expect(app.data.transactions).toEqual([expect.objectContaining({
+    status: 'confirmed', amount: 135, accountId: 'leisure', categoryId: 'food',
+    note: 'Pan', occurredAt: pending.occurredAt, merchant: 'Panadería',
+  })])
+  expect(app.wrapper.text()).toContain('Gasto confirmado')
+  expect(app.wrapper.text()).not.toContain('por confirmar')
+  // 100,00 € minus the payment, now that it has an account.
+  expect(app.wrapper.get('.summary dl').text()).toContain('98,65')
+})
+
+it('offers the suggested category already chosen', async () => {
+  const app = await open(payment({ suggestedCategoryId: 'food' }))
+  await app.press('Revisar')
+
+  expect(checked(app).attributes('value')).toBe('food')
+})
+
+it('asks for the amount that did not arrive', async () => {
+  const app = await open(payment({ amount: 0, suggestedCategoryId: 'food' }))
+  await app.press('Revisar')
+  expect(app.wrapper.get('dialog').text()).toContain('No llegó el importe')
+  expect(app.wrapper.get<HTMLInputElement>('input[name=amount]').element.value).toBe('')
+
+  await app.submit()
+  expect(app.data.transactions[0].status).toBe('pending')
+
+  await app.wrapper.get('input[name=amount]').setValue('2,50')
+  await app.submit()
+  expect(app.data.transactions[0]).toMatchObject({ status: 'confirmed', amount: 250 })
+})
+
+it('moves on to the next payment, oldest first, until none is left', async () => {
+  const app = await open(
+    payment({ id: 'new', merchant: 'Segundo', suggestedCategoryId: 'food' }),
+    payment({
+      id: 'old', merchant: 'Primero', suggestedCategoryId: 'food',
+      occurredAt: new Date(now.getFullYear(), now.getMonth(), 1),
+    }),
+  )
+  await app.press('Revisar')
+  expect(app.wrapper.get('dialog').text()).toContain('Primero')
+
+  await app.submit()
+  expect(app.wrapper.get('dialog').text()).toContain('Segundo')
+
+  await app.submit()
+  expect(app.wrapper.find('dialog').exists()).toBe(false)
+})
+
+it('stops reviewing when the sheet is dismissed', async () => {
+  const app = await open(payment(), payment({ id: 'p2' }))
+  await app.press('Revisar')
+
+  app.wrapper.get('dialog').element.dispatchEvent(new Event('close'))
+  await flushPromises()
+
+  expect(app.wrapper.find('dialog').exists()).toBe(false)
+})
+
+it('deletes a duplicated payment from the list', async () => {
+  const app = await open(payment())
+  await app.wrapper.get('.movements button').trigger('click')
+  await app.press('Eliminar gasto')
+  await app.press('Sí, eliminar')
+
+  expect(app.data.transactions).toEqual([])
+})
+
+it('keeps the payment on screen when it cannot be confirmed', async () => {
+  const app = await open(payment({ suggestedCategoryId: 'food' }))
+  await app.press('Revisar')
+  app.data.isOffline = true
+
+  await app.submit()
+
+  expect(app.wrapper.get('dialog [role=alert]').text()).toContain('No se pudo guardar')
+  expect(app.data.transactions[0].status).toBe('pending')
+})
+
+/** Newest first, as the repository lists them. */
+const two = () => [
+  payment({ id: 'new', merchant: 'Segundo', suggestedCategoryId: 'food' }),
+  payment({
+    id: 'old', merchant: 'Primero', suggestedCategoryId: 'food',
+    occurredAt: new Date(now.getFullYear(), now.getMonth(), 1),
+  }),
+]
+
+it('keeps reviewing after deleting a duplicate', async () => {
+  const app = await open(...two())
+  await app.press('Revisar')
+
+  await app.press('Eliminar gasto')
+  await app.press('Sí, eliminar')
+
+  expect(app.wrapper.get('dialog').text()).toContain('Segundo')
+})
+
+it('opens a single payment from the list without chaining the others', async () => {
+  const app = await open(...two(), payment({ id: 'third', merchant: 'Tercero', suggestedCategoryId: 'food' }))
+  await app.press('Revisar')
+  await app.submit()
+  app.wrapper.get('dialog').element.dispatchEvent(new Event('close'))
+  await flushPromises()
+
+  await app.wrapper.get('.movements button').trigger('click')
+  await app.submit()
+
+  expect(app.wrapper.find('dialog').exists()).toBe(false)
+})
+
+it('treats a confirmation whose answer was lost as done', async () => {
+  const app = await open(payment({ suggestedCategoryId: 'food' }))
+  await app.press('Revisar')
+  app.data.loseConfirmResponse = true
+
+  await app.submit()
+
+  expect(app.wrapper.find('dialog').exists()).toBe(false)
+  expect(app.wrapper.text()).toContain('Gasto confirmado')
+  expect(app.wrapper.text()).not.toContain('por confirmar')
+})

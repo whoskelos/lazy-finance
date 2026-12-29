@@ -2,6 +2,7 @@
 import { ref } from 'vue'
 import BottomSheet from '@/shared/ui/BottomSheet.vue'
 import { useSubmission } from '@/shared/vue/use-submission'
+import { useToast } from '@/shared/vue/use-toast'
 import { useCategoriesStore } from '../application/categories-store'
 import type { Category, CategoryType } from '../domain/category'
 import { CATEGORY_COLORS, CATEGORY_ICONS, DEFAULT_COLOR, DEFAULT_ICON } from './category-appearance'
@@ -10,6 +11,7 @@ import { describeCategoryError } from './describe-category-error'
 const { category, type } = defineProps<{ category?: Category, type: CategoryType }>()
 const emit = defineEmits<{ close: [] }>()
 
+const { showToast } = useToast()
 const store = useCategoriesStore()
 const { errorMessage, isSubmitting, submit } = useSubmission(describeCategoryError)
 
@@ -26,12 +28,14 @@ function save() {
   const draft = { name: name.value.trim(), type, icon: icon.value, color: color.value }
   return submit(async () => {
     await (category ? store.update(category.id, draft) : store.create(draft))
+    showToast(category ? 'Categoría actualizada' : 'Categoría creada')
     emit('close')
   })
 }
 
 const archive = (id: string) => submit(async () => {
   await store.setArchived(id, true)
+  showToast('Categoría archivada')
   emit('close')
 })
 </script>

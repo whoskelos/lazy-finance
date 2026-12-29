@@ -77,3 +77,32 @@ it('reads the movements since a date as signed amounts', async () => {
   expect(requests[0].url.searchParams.get('occurred_at')).toBe('gte.2026-12-01T00:00:00.000Z')
   expect(net).toEqual([{ accountId: 'a1', balance: -1000 }, { accountId: null, balance: 250 }])
 })
+
+it('confirms through the database function, so the merchant is remembered', async () => {
+  const { client, requests } = fakeSupabase(null)
+  const pending = {
+    id: 'p1', status: 'pending', type: 'expense', amount: 0, accountId: null, suggestedCategoryId: null,
+    merchant: 'Panadería', note: null, source: 'applepay', occurredAt: new Date(),
+  } as const
+
+  const confirmed = await createSupabaseTransactionRepository(client)
+    .confirm(pending, { amount: 135, accountId: 'a1', categoryId: 'c1', note: null })
+
+  // An empty concept is written too: an earlier failed try may have saved one.
+  expect(requests[0].body).toEqual({ note: null })
+  expect(requests[1].url.pathname).toBe('/rest/v1/rpc/confirm_transaction')
+  expect(requests[1].body).toEqual({ p_id: 'p1', p_amount: 1.35, p_account_id: 'a1', p_category_id: 'c1' })
+  expect(confirmed).toMatchObject({ status: 'confirmed', amount: 135, accountId: 'a1', categoryId: 'c1' })
+})
+
+it('saves the concept before confirming', async () => {
+  const { client, requests } = fakeSupabase(null)
+
+  await createSupabaseTransactionRepository(client).confirm({
+    id: 'p1', status: 'pending', type: 'expense', amount: 135, accountId: null, suggestedCategoryId: null,
+    merchant: null, note: null, source: 'applepay', occurredAt: new Date(),
+  }, { amount: 135, accountId: 'a1', categoryId: 'c1', note: 'Pan' })
+
+  expect(requests.map(({ method }) => method)).toEqual(['PATCH', 'POST'])
+  expect(requests[0].body).toEqual({ note: 'Pan' })
+})

@@ -11,16 +11,16 @@ import { useTransactionsStore } from '../application/transactions-store'
 import {
   occurredAtFrom,
   toDateInput,
-  type ConfirmedTransaction,
   type Transaction,
 } from '../domain/transaction'
 
-/** Records a new movement, or edits the given one. */
+/** Records a new movement, edits the given one, or confirms a pending payment. */
 const { type, transaction } = defineProps<{
   type: Transaction['type']
-  transaction?: ConfirmedTransaction
+  transaction?: Transaction
 }>()
-const emit = defineEmits<{ close: [] }>()
+/** `settled` tells a confirmed or deleted payment apart from a dismissed sheet. */
+const emit = defineEmits<{ close: [], settled: [] }>()
 
 const accounts = useAccountsStore()
 const categories = useCategoriesStore()
@@ -32,20 +32,31 @@ const isConfirmingRemoval = ref(false)
 
 const noun = type === 'income' ? 'ingreso' : 'gasto'
 const Noun = type === 'income' ? 'Ingreso' : 'Gasto'
-const texts = transaction
-  ? { title: `Editar ${noun}`, save: 'Guardar cambios', saved: `${Noun} actualizado` }
-  : { title: `Nuevo ${noun}`, save: `Guardar ${noun}`, saved: `${Noun} guardado` }
+const pending = transaction?.status === 'pending' ? transaction : undefined
+const texts = pending
+  ? { title: `Confirmar ${noun}`, save: `Confirmar ${noun}`, saved: `${Noun} confirmado` }
+  : transaction
+    ? { title: `Editar ${noun}`, save: 'Guardar cambios', saved: `${Noun} actualizado` }
+    : { title: `Nuevo ${noun}`, save: `Guardar ${noun}`, saved: `${Noun} guardado` }
+const storedCategoryId = transaction?.status === 'confirmed'
+  ? transaction.categoryId
+  : pending?.suggestedCategoryId
+const receivedOn = pending && new Intl.DateTimeFormat('es-ES', {
+  day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit',
+}).format(pending.occurredAt)
 
 // Archived ones stay offered when the edited movement already uses them.
 const availableAccounts = computed(() => accounts.accounts
   .filter((account) => !account.isArchived || account.id === transaction?.accountId))
 const availableCategories = computed(() => categories.categories.filter((category) =>
-  category.type === type && (!category.isArchived || category.id === transaction?.categoryId)))
+  category.type === type && (!category.isArchived
+    || (transaction?.status === 'confirmed' && category.id === transaction.categoryId))))
 const today = toDateInput(new Date())
 const originalDate = transaction && toDateInput(transaction.occurredAt)
 
-const amount = ref(transaction ? formatEurosInput(transaction.amount) : '')
-const categoryId = ref(transaction?.categoryId ?? '')
+// An amount of zero means it did not arrive.
+const amount = ref(transaction?.amount ? formatEurosInput(transaction.amount) : '')
+const categoryId = ref(availableCategories.value.find(({ id }) => id === storedCategoryId)?.id ?? '')
 const accountId = ref(transaction?.accountId ?? (accounts.selectedId || accounts.active[0]?.id) ?? '')
 const date = ref(originalDate ?? today)
 const note = ref(transaction?.note ?? '')
@@ -79,16 +90,20 @@ function save() {
       : occurredAtFrom(date.value, new Date()),
   }
   return submit(async () => {
-    await (transaction ? transactions.update(transaction.id, draft) : transactions.addManual(draft))
+    if (pending) await transactions.confirm(pending, draft)
+    else if (transaction) await transactions.update(transaction.id, draft)
+    else await transactions.addManual(draft)
     showToast(texts.saved)
-    emit('close')
+    if (pending) emit('settled')
+    else emit('close')
   })
 }
 
 const remove = (id: string) => removal.submit(async () => {
   await transactions.remove(id)
   showToast(`${Noun} eliminado`)
-  emit('close')
+  if (pending) emit('settled')
+  else emit('close')
 })
 const removalError = removal.errorMessage
 const isRemoving = removal.isSubmitting
@@ -101,6 +116,10 @@ const isRemoving = removal.isSubmitting
       <RouterLink class="primary-button" :to="{ name: 'settings' }" autofocus>Crear cuenta en Ajustes</RouterLink>
     </div>
     <form v-else class="form" novalidate @submit.prevent="save">
+      <p v-if="pending" class="entry__hint">
+        {{ pending.merchant ?? 'Pago sin comercio' }}, {{ receivedOn }}
+      </p>
+      <p v-if="pending && !pending.amount" class="entry__hint">No llegó el importe. Escríbelo para confirmar.</p>
       <label class="field">
         Importe en euros
         <input
@@ -128,7 +147,7 @@ const isRemoving = removal.isSubmitting
             <option v-for="account in availableAccounts" :key="account.id" :value="account.id">{{ account.name }}</option>
           </select>
         </label>
-        <label class="field">
+        <label v-if="!pending" class="field">
           Fecha
           <input v-model="date" class="field__control" type="date" name="date" :max="today">
         </label>

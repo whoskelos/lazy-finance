@@ -102,6 +102,17 @@ export function createSupabaseTransactionRepository(client: SupabaseClient): Tra
       return toConfirmed(data)
     },
 
+    async confirm(pending, { amount, accountId, categoryId, note }) {
+      // Saved first, even when empty, so a retry replaces what a failed try left.
+      await client.from('transactions').update({ note }).eq('id', pending.id).throwOnError()
+      // The function also remembers the category of the merchant.
+      await client.rpc('confirm_transaction', {
+        p_id: pending.id, p_amount: toDecimal(amount), p_account_id: accountId, p_category_id: categoryId,
+      }).throwOnError()
+      const { id, type, merchant, source, occurredAt } = pending
+      return { id, type, merchant, source, occurredAt, status: 'confirmed', amount, accountId, categoryId, note }
+    },
+
     async update(id, { amount, accountId, categoryId, note, occurredAt }) {
       const { data } = await client.from('transactions').update({
         amount: toDecimal(amount),

@@ -34,6 +34,9 @@ export interface ManualTransactionDraft {
   occurredAt: Date
 }
 
+/** What the user settles when reviewing a payment. Its date and merchant stay as received. */
+export type Confirmation = Pick<ManualTransactionDraft, 'amount' | 'accountId' | 'categoryId' | 'note'>
+
 /** Everything an account holds today: initial balance plus all its movements. */
 export interface AccountBalance {
   /** Null gathers the pending payments that have no account yet. */
@@ -48,6 +51,7 @@ export interface TransactionRepository {
   /** Newest first, from `from` (inclusive) to `to` (exclusive). */
   listBetween(from: Date, to: Date): Promise<Transaction[]>
   addManual(draft: ManualTransactionDraft): Promise<ConfirmedTransaction>
+  confirm(pending: PendingTransaction, confirmation: Confirmation): Promise<ConfirmedTransaction>
   /** Changes a confirmed movement. Its type, source and merchant stay as they were. */
   update(id: string, draft: ManualTransactionDraft): Promise<ConfirmedTransaction>
   remove(id: string): Promise<void>
