@@ -3,6 +3,8 @@ import { createPinia } from 'pinia'
 import { createMemoryHistory } from 'vue-router'
 import App from '@/app/App.vue'
 import { createAppRouter } from '@/app/router'
+import { ingestTokenRepositoryKey } from '@/modules/apple-pay/application/ingest-token-key'
+import type { IngestToken } from '@/modules/apple-pay/domain/ingest-token'
 import { accountRepositoryKey } from '@/modules/accounts/application/accounts-store'
 import type { Account } from '@/modules/accounts/domain/account'
 import { authGatewayKey } from '@/modules/auth/application/session-store'
@@ -34,7 +36,10 @@ interface Options {
   accounts?: Account[]
   categories?: Category[]
   transactions?: Transaction[]
+  token?: IngestToken
 }
+
+export type App = Awaited<ReturnType<typeof openApp>>
 
 /** Mounts the whole app on top of in-memory data. */
 export async function openApp(path: string, options: Options = {}) {
@@ -44,6 +49,12 @@ export async function openApp(path: string, options: Options = {}) {
     categories: [...options.categories ?? [FOOD, SALARY]],
     transactions: [...options.transactions ?? []],
     isOffline: false,
+    token: options.token ?? null as IngestToken | null,
+    issuedTokens: 0,
+    /** Set it to save a token change but lose the answer. */
+    loseTokenResponse: false,
+    /** Set it to keep a token creation in flight. */
+    tokenGate: Promise.resolve(),
     /** Set it to keep an update in flight. */
     updateGate: Promise.resolve(),
   }
@@ -108,6 +119,26 @@ export async function openApp(path: string, options: Options = {}) {
       plugins: [createPinia(), router],
       provide: {
         [authGatewayKey as symbol]: authGateway,
+        [ingestTokenRepositoryKey as symbol]: {
+          endpoint: 'https://example.test/functions/v1/ingest-payment',
+          async active() {
+            requireConnection()
+            return data.token
+          },
+          async create() {
+            requireConnection()
+            await data.tokenGate
+            data.token = { createdAt: new Date(), lastUsedAt: null }
+            const token = `secret-${++data.issuedTokens}`
+            if (data.loseTokenResponse) throw new Error('Lost response')
+            return token
+          },
+          async revoke() {
+            requireConnection()
+            data.token = null
+            if (data.loseTokenResponse) throw new Error('Lost response')
+          },
+        },
         [accountRepositoryKey as symbol]: inMemoryRepository(data.accounts),
         [categoryRepositoryKey as symbol]: inMemoryRepository(
           data.categories,

@@ -92,6 +92,24 @@ describe('access control', () => {
 })
 
 describe('payment ingestion', () => {
+  it('never lets a user bring a revoked token back', async () => {
+    const revoked = await createToken(ANA)
+    await createToken(ANA)
+
+    await expect(asUser(ANA, 'update ingest_tokens set revoked_at = null'))
+      .rejects.toThrow(/row-level security/)
+    expect(await ingest(revoked)).toBeNull()
+  })
+
+  it('allows a single active token per user', async () => {
+    await createToken(ANA)
+
+    await expect(db.query(
+      `insert into ingest_tokens (user_id, token_hash) values ($1, 'another')`, [ANA],
+    )).rejects.toThrow(/unique/)
+    await createToken(LUIS)
+  })
+
   it('rejects unknown, replaced and revoked tokens without saving anything', async () => {
     const replaced = await createToken(ANA)
     const revoked = await createToken(ANA)

@@ -3,6 +3,8 @@ import { createApp } from 'vue'
 import { createWebHistory } from 'vue-router'
 import App from '@/app/App.vue'
 import { createAppRouter } from '@/app/router'
+import { ingestTokenRepositoryKey } from '@/modules/apple-pay/application/ingest-token-key'
+import { createSupabaseIngestTokenRepository } from '@/modules/apple-pay/infrastructure/supabase-ingest-token-repository'
 import { accountRepositoryKey } from '@/modules/accounts/application/accounts-store'
 import { createSupabaseAccountRepository } from '@/modules/accounts/infrastructure/supabase-account-repository'
 import { authGatewayKey } from '@/modules/auth/application/session-store'
@@ -22,6 +24,8 @@ createApp(App)
   .provide(accountRepositoryKey, createSupabaseAccountRepository(supabase))
   .provide(categoryRepositoryKey, createSupabaseCategoryRepository(supabase))
   .provide(transactionRepositoryKey, createSupabaseTransactionRepository(supabase))
+  .provide(ingestTokenRepositoryKey,
+    createSupabaseIngestTokenRepository(supabase, import.meta.env.VITE_SUPABASE_URL))
   .use(createPinia())
   .use(createAppRouter(createWebHistory(import.meta.env.BASE_URL)))
   .mount('#app')

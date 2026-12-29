@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { ChevronLeft } from '@lucide/vue'
 import { RouterLink } from 'vue-router'
+import ApplePaySection from '@/modules/apple-pay/ui/ApplePaySection.vue'
 import { useAccountsStore } from '@/modules/accounts/application/accounts-store'
 import AccountsSection from '@/modules/accounts/ui/AccountsSection.vue'
 import SignOutButton from '@/modules/auth/ui/SignOutButton.vue'
@@ -27,6 +28,7 @@ const { state, load } = useLoader(() => Promise.all([accounts.load(), categories
       <AccountsSection />
       <CategoriesSection type="expense" />
       <CategoriesSection type="income" />
+      <ApplePaySection />
     </template>
     <SignOutButton class="settings__sign-out" />
   </main>
