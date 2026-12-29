@@ -8,9 +8,11 @@ interface AccountRow {
   type: AccountType
   initial_balance: number
   archived_at: string | null
+  resets_monthly: boolean
+  created_at: string
 }
 
-const COLUMNS = 'id, name, type, initial_balance, archived_at'
+const COLUMNS = 'id, name, type, initial_balance, archived_at, resets_monthly, created_at'
 
 const toAccount = (row: AccountRow): Account => ({
   id: row.id,
@@ -18,12 +20,15 @@ const toAccount = (row: AccountRow): Account => ({
   type: row.type,
   initialBalance: fromDecimal(row.initial_balance),
   isArchived: row.archived_at !== null,
+  resetsMonthly: row.resets_monthly,
+  createdAt: new Date(row.created_at),
 })
 
-const toRow = ({ name, type, initialBalance }: AccountDraft) => ({
+const toRow = ({ name, type, initialBalance, resetsMonthly }: AccountDraft) => ({
   name,
   type,
   initial_balance: toDecimal(initialBalance),
+  resets_monthly: resetsMonthly,
 })
 
 export function createSupabaseAccountRepository(client: SupabaseClient): AccountRepository {

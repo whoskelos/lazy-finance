@@ -2,7 +2,8 @@
 import { computed } from 'vue'
 import { formatEuros, type Cents } from '@/shared/money/money'
 
-const { spent, available, total, share } = defineProps<{
+const { spent, available, total, share, availableLabel } = defineProps<{
+  availableLabel: string
   spent: Cents
   available: Cents
   total: Cents
@@ -27,7 +28,7 @@ const percentage = computed(() => Math.round(share * 100))
     </div>
     <dl class="summary__figures">
       <div class="summary__available">
-        <dt>Disponible</dt>
+        <dt>{{ availableLabel }}</dt>
         <dd :class="{ 'summary__negative': available < 0 }">{{ formatEuros(available) }}</dd>
       </div>
       <div class="summary__row">

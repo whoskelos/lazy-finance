@@ -33,7 +33,7 @@ it('saves what the movement was and lists it next to the category', async () => 
   await app.submit()
 
   expect(app.data.transactions).toMatchObject([{ note: 'Regalo invisible Iván' }])
-  expect(app.wrapper.get('main').text()).toContain('Comida · Regalo invisible Iván')
+  expect(app.wrapper.get('main').text()).toContain('Regalo invisible Iván')
 })
 
 it('records an income without counting it as spent', async () => {

@@ -26,7 +26,7 @@ it('edits a saved movement, keeping its time when the date does not change', asy
 
   expect(app.data.transactions).toEqual([{ ...EXPENSE, amount: 2500, note: 'Regalo invisible Iván' }])
   expect(app.wrapper.get('[role=status]').text()).toBe('Gasto actualizado')
-  expect(app.wrapper.get('main').text()).toContain('Comida · Regalo invisible Iván')
+  expect(app.wrapper.get('main').text()).toContain('Regalo invisible Iván')
   expect(app.wrapper.find('dialog').exists()).toBe(false)
 })
 

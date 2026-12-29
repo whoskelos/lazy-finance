@@ -43,6 +43,8 @@ export interface AccountBalance {
 
 export interface TransactionRepository {
   balances(): Promise<AccountBalance[]>
+  /** What each movement since the date added to (or took from) its account. */
+  netSince(from: Date): Promise<AccountBalance[]>
   /** Newest first, from `from` (inclusive) to `to` (exclusive). */
   listBetween(from: Date, to: Date): Promise<Transaction[]>
   addManual(draft: ManualTransactionDraft): Promise<ConfirmedTransaction>
@@ -76,6 +78,55 @@ export function summarize(monthly: Transaction[], balances: AccountBalance[]) {
   // Overspending fills the whole ring.
   const share = !spent ? 0 : available <= 0 ? 1 : spent / total
   return { spent, available, total, share }
+}
+
+export interface CategoryGroup {
+  /** Null gathers the pending payments, which have no category yet. */
+  categoryId: string | null
+  type: Transaction['type']
+  total: Cents
+  movements: Transaction[]
+}
+
+/** Expenses first, then income, each with the biggest total on top. */
+export function groupByCategory(transactions: Transaction[]): CategoryGroup[] {
+  const groups = new Map<string | null, CategoryGroup>()
+  for (const movement of transactions) {
+    const categoryId = movement.status === 'confirmed' ? movement.categoryId : null
+    const group = groups.get(categoryId) ?? { categoryId, type: movement.type, total: 0, movements: [] }
+    group.total += movement.amount
+    group.movements.push(movement)
+    groups.set(categoryId, group)
+  }
+  return [...groups.values()].sort((a, b) =>
+    Number(a.type === 'income') - Number(b.type === 'income') || b.total - a.total)
+}
+
+/** What an account needs to tell how its balance behaves across months. */
+export interface MonthlyAccount {
+  id: string
+  initialBalance: Cents
+  resetsMonthly: boolean
+  createdAt: Date
+}
+
+/**
+ * Balances as the shown month sees them. Accounts that reset ignore earlier months,
+ * and add their initial balance only to the month they were created in.
+ */
+export function balancesForMonth(
+  accounts: MonthlyAccount[], balances: AccountBalance[], monthly: Transaction[], month: Date,
+): AccountBalance[] {
+  const resetting = accounts.filter(({ resetsMonthly }) => resetsMonthly)
+  const own = resetting.map(({ id, initialBalance, createdAt }) => {
+    const isFirstMonth = monthRange(createdAt).from.getTime() === monthRange(month).from.getTime()
+    const balance = monthly
+      .filter(({ accountId }) => accountId === id)
+      .reduce((sum, movement) => sum + signedAmount(movement), isFirstMonth ? initialBalance : 0)
+    return { accountId: id, balance }
+  })
+  const carried = balances.filter(({ accountId }) => !resetting.some(({ id }) => id === accountId))
+  return [...carried, ...own]
 }
 
 /** Local date in the format of a date field: 2026-12-29. */

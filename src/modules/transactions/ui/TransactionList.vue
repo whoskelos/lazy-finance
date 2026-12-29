@@ -5,7 +5,8 @@ import CategoryIcon from '@/modules/categories/ui/CategoryIcon.vue'
 import { formatEuros } from '@/shared/money/money'
 import type { ConfirmedTransaction, Transaction } from '../domain/transaction'
 
-defineProps<{ transactions: Transaction[] }>()
+/** `grouped` drops the category name from titles, as the group already shows it. */
+const { grouped } = defineProps<{ transactions: Transaction[], grouped?: boolean }>()
 const emit = defineEmits<{ edit: [transaction: ConfirmedTransaction] }>()
 
 const accounts = useAccountsStore()
@@ -17,10 +18,11 @@ const categoryOf = (transaction: Transaction) => transaction.status === 'confirm
   ? categories.categories.find(({ id }) => id === transaction.categoryId)
   : undefined
 
-const titleOf = (transaction: Transaction) => [
-  transaction.merchant ?? categoryOf(transaction)?.name ?? 'Pago sin comercio',
-  transaction.note,
-].filter(Boolean).join(' · ')
+function titleOf(transaction: Transaction) {
+  const name = transaction.merchant ?? categoryOf(transaction)?.name ?? 'Pago sin comercio'
+  if (grouped) return transaction.note ?? name
+  return [name, transaction.note].filter(Boolean).join(' · ')
+}
 
 function detailsOf(transaction: Transaction) {
   const account = accounts.accounts.find(({ id }) => id === transaction.accountId)?.name

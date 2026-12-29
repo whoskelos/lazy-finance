@@ -30,6 +30,8 @@ interface ConfirmedRow extends TransactionRowBase {
 const COLUMNS =
   'id, status, type, amount, account_id, category_id, suggested_category_id, merchant, note, source, occurred_at'
 
+const PAGE_SIZE = 1000
+
 const toBase = (row: TransactionRowBase) => ({
   id: row.id,
   type: row.type,
@@ -56,6 +58,23 @@ const toConfirmed = (row: ConfirmedRow): ConfirmedTransaction => ({
 
 export function createSupabaseTransactionRepository(client: SupabaseClient): TransactionRepository {
   return {
+    async netSince(from) {
+      const rows: { account_id: string | null, type: Transaction['type'], amount: number }[] = []
+      // The API caps the rows of one response, so read until a page comes short.
+      for (;;) {
+        const { data } = await client.from('transactions').select('account_id, type, amount')
+          .gte('occurred_at', from.toISOString()).order('id')
+          .range(rows.length, rows.length + PAGE_SIZE - 1)
+          .overrideTypes<typeof rows, { merge: false }>().throwOnError()
+        rows.push(...data)
+        if (data.length < PAGE_SIZE) break
+      }
+      return rows.map((row) => ({
+        accountId: row.account_id,
+        balance: fromDecimal(row.type === 'income' ? row.amount : -row.amount),
+      }))
+    },
+
     async balances() {
       const { data } = await client.rpc('account_balances').throwOnError()
       return (data as { account_id: string | null, balance: number }[]).map((row) => ({ accountId: row.account_id, balance: fromDecimal(row.balance) }))

@@ -16,6 +16,7 @@ const { errorMessage, isSubmitting, submit } = useSubmission()
 const name = ref(account?.name ?? '')
 const type = ref<AccountType>(account?.type ?? 'leisure')
 const initialBalance = ref(formatEurosInput(account?.initialBalance ?? 0))
+const resetsMonthly = ref(account?.resetsMonthly ?? false)
 
 function save() {
   const balance = parseEuros(initialBalance.value)
@@ -28,7 +29,12 @@ function save() {
     return
   }
 
-  const draft = { name: name.value.trim(), type: type.value, initialBalance: balance }
+  const draft = {
+    name: name.value.trim(),
+    type: type.value,
+    initialBalance: balance,
+    resetsMonthly: resetsMonthly.value,
+  }
   return submit(async () => {
     await (account ? store.update(account.id, draft) : store.create(draft))
     emit('close')
@@ -59,6 +65,15 @@ const archive = (id: string) => submit(async () => {
         Saldo inicial en euros
         <input v-model="initialBalance" class="field__control" name="initialBalance" autocomplete="off">
       </label>
+      <label class="reset">
+        <input v-model="resetsMonthly" type="checkbox" name="resetsMonthly">
+        <span>
+          Empezar de cero cada mes
+          <span class="reset__help">
+            Cada mes cuenta solo sus ingresos. El saldo inicial se suma en el mes en que creaste la cuenta.
+          </span>
+        </span>
+      </label>
       <p v-if="errorMessage" class="form__error" role="alert">{{ errorMessage }}</p>
       <button class="primary-button" :disabled="isSubmitting">Guardar cuenta</button>
       <button
@@ -68,3 +83,26 @@ const archive = (id: string) => submit(async () => {
     </form>
   </BottomSheet>
 </template>
+
+<style scoped>
+.reset {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  min-height: 44px;
+}
+
+.reset input {
+  flex: none;
+  width: 22px;
+  height: 22px;
+  margin: 0;
+  accent-color: var(--color-accent);
+}
+
+.reset__help {
+  display: block;
+  color: var(--color-text-muted);
+  font-size: 0.875rem;
+}
+</style>

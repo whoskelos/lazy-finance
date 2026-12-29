@@ -14,6 +14,7 @@ import type { Transaction } from '@/modules/transactions/domain/transaction'
 
 export const LEISURE: Account = {
   id: 'leisure', name: 'Ocio', type: 'leisure', initialBalance: 0, isArchived: false,
+  resetsMonthly: false, createdAt: new Date(),
 }
 export const FOOD: Category = {
   id: 'food', name: 'Comida', type: 'expense', icon: 'shopping-basket', color: '#78BA78', isArchived: false,
@@ -86,7 +87,7 @@ export async function openApp(path: string, options: Options = {}) {
       async create(draft: Draft) {
         requireConnection()
         validate(draft)
-        const item = { ...draft, id: `new-${nextId++}`, isArchived: false } as unknown as Item
+        const item = { createdAt: new Date(), ...draft, id: `new-${nextId++}`, isArchived: false } as unknown as Item
         items.push(item)
         return item
       },
@@ -128,6 +129,12 @@ export async function openApp(path: string, options: Options = {}) {
               balance: data.transactions
                 .filter((t) => t.accountId === account.id)
                 .reduce((sum, t) => sum + (t.type === 'income' ? t.amount : -t.amount), account.initialBalance),
+            }))
+          },
+          async netSince(from: Date) {
+            requireConnection()
+            return data.transactions.filter((t) => t.occurredAt >= from).map((t) => ({
+              accountId: t.accountId, balance: t.type === 'income' ? t.amount : -t.amount,
             }))
           },
           async addManual(draft: object) {

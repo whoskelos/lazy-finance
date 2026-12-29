@@ -2,15 +2,19 @@ import { expect, it } from 'vitest'
 import { fakeSupabase } from '@/app/testing/fake-supabase'
 import { createSupabaseAccountRepository } from './supabase-account-repository'
 
-const row = { id: 'a1', name: 'Ocio', type: 'leisure', initial_balance: 10.15, archived_at: null }
+const row = { id: 'a1', name: 'Ocio', type: 'leisure', initial_balance: 10.15, archived_at: null,
+  resets_monthly: true, created_at: '2026-12-29T10:00:00+00:00' }
 
 it('converts amounts between cents and decimals', async () => {
   const { client, requests } = fakeSupabase(row)
   const account = await createSupabaseAccountRepository(client)
-    .create({ name: 'Ocio', type: 'leisure', initialBalance: 1015 })
+    .create({ name: 'Ocio', type: 'leisure', initialBalance: 1015, resetsMonthly: true })
 
-  expect(requests[0].body).toEqual({ name: 'Ocio', type: 'leisure', initial_balance: 10.15 })
-  expect(account).toEqual({ id: 'a1', name: 'Ocio', type: 'leisure', initialBalance: 1015, isArchived: false })
+  expect(requests[0].body).toEqual({ name: 'Ocio', type: 'leisure', initial_balance: 10.15, resets_monthly: true })
+  expect(account).toEqual({
+    id: 'a1', name: 'Ocio', type: 'leisure', initialBalance: 1015, isArchived: false,
+    resetsMonthly: true, createdAt: new Date('2026-12-29T10:00:00Z'),
+  })
 })
 
 it('archives only the requested account', async () => {

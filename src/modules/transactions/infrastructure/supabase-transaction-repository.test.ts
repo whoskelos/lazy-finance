@@ -65,3 +65,15 @@ it('reads the balance of each account', async () => {
   expect(requests[0].url.pathname).toBe('/rest/v1/rpc/account_balances')
   expect(balances).toEqual([{ accountId: 'a1', balance: 74712 }])
 })
+
+it('reads the movements since a date as signed amounts', async () => {
+  const { client, requests } = fakeSupabase([
+    { account_id: 'a1', type: 'expense', amount: 10 },
+    { account_id: null, type: 'income', amount: 2.5 },
+  ])
+  const net = await createSupabaseTransactionRepository(client).netSince(new Date('2026-12-01T00:00:00Z'))
+
+  expect(requests).toHaveLength(1)
+  expect(requests[0].url.searchParams.get('occurred_at')).toBe('gte.2026-12-01T00:00:00.000Z')
+  expect(net).toEqual([{ accountId: 'a1', balance: -1000 }, { accountId: null, balance: 250 }])
+})

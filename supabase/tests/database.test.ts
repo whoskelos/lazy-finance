@@ -138,6 +138,20 @@ describe('confirmation', () => {
   })
 })
 
+describe('monthly reset', () => {
+  it('is off for new accounts and can be turned on by their owner only', async () => {
+    const id = await createAccount(ANA)
+    const read = () => asUser(ANA, 'select resets_monthly from accounts')
+    expect(await read()).toEqual([{ resets_monthly: false }])
+
+    await asUser(LUIS, 'update accounts set resets_monthly = true where id = $1', [id])
+    expect(await read()).toEqual([{ resets_monthly: false }])
+
+    await asUser(ANA, 'update accounts set resets_monthly = true where id = $1', [id])
+    expect(await read()).toEqual([{ resets_monthly: true }])
+  })
+})
+
 describe('totals', () => {
   it('includes pending payments in balances and the month summary', async () => {
     const account = await createAccount(ANA, 100)

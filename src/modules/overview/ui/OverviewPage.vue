@@ -1,34 +1,55 @@
 <script setup lang="ts">
-import { Minus, Plus, Settings } from '@lucide/vue'
+import { ChevronLeft, ChevronRight, Minus, Plus, Settings } from '@lucide/vue'
 import { computed, ref } from 'vue'
 import { RouterLink } from 'vue-router'
 import { useAccountsStore } from '@/modules/accounts/application/accounts-store'
 import { useCategoriesStore } from '@/modules/categories/application/categories-store'
 import { useTransactionsStore } from '@/modules/transactions/application/transactions-store'
 import {
+  balancesForMonth,
   summarize,
   type ConfirmedTransaction,
   type Transaction,
 } from '@/modules/transactions/domain/transaction'
 import ManualEntrySheet from '@/modules/transactions/ui/ManualEntrySheet.vue'
-import TransactionList from '@/modules/transactions/ui/TransactionList.vue'
 import LoadError from '@/shared/ui/LoadError.vue'
 import { useLoader } from '@/shared/vue/use-loader'
 import AccountSummary from './AccountSummary.vue'
+import CategoryGroups from './CategoryGroups.vue'
 
 const accounts = useAccountsStore()
 const categories = useCategoriesStore()
 const transactions = useTransactionsStore()
 
 const { state, load } = useLoader(() =>
-  Promise.all([accounts.load(), categories.load(), transactions.loadMonth(new Date())]))
+  Promise.all([accounts.load(), categories.load(), transactions.loadMonth(transactions.month)]))
 
 /** The chosen account, or everything, archived accounts included, so no movement disappears. */
 const isShown = ({ accountId }: { accountId: string | null }) =>
   !accounts.selectedId || accountId === accounts.selectedId
 
 const movements = computed(() => transactions.transactions.filter(isShown))
-const summary = computed(() => summarize(movements.value, transactions.balances.filter(isShown)))
+const summary = computed(() => {
+  const balances = balancesForMonth(
+    accounts.accounts, transactions.balances, transactions.transactions, transactions.month)
+  return summarize(movements.value, balances.filter(isShown))
+})
+const today = new Date()
+const isCurrentMonth = computed(() => transactions.month.getFullYear() === today.getFullYear()
+  && transactions.month.getMonth() === today.getMonth())
+
+const monthName = new Intl.DateTimeFormat('es-ES', { month: 'long' })
+const monthLabel = computed(() => {
+  const name = monthName.format(transactions.month)
+  return `${name[0].toUpperCase()}${name.slice(1)} ${transactions.month.getFullYear()}`
+})
+
+function moveMonth(step: number) {
+  const { month } = transactions
+  transactions.month = new Date(month.getFullYear(), month.getMonth() + step, 1)
+  load()
+}
+
 const newEntryType = ref<Transaction['type']>()
 const editing = ref<ConfirmedTransaction>()
 </script>
@@ -46,13 +67,30 @@ const editing = ref<ConfirmedTransaction>()
           <Settings :size="20" aria-hidden="true" />Ajustes
         </RouterLink>
       </header>
-      <AccountSummary v-if="state === 'ready'" v-bind="summary" />
+      <nav class="overview__month" aria-label="Mes">
+        <button type="button" aria-label="Mes anterior" :disabled="state === 'loading'" @click="moveMonth(-1)">
+          <ChevronLeft aria-hidden="true" />
+        </button>
+        <p aria-live="polite">{{ monthLabel }}</p>
+        <button
+          type="button" aria-label="Mes siguiente" :disabled="isCurrentMonth || state === 'loading'"
+          @click="moveMonth(1)"
+        >
+          <ChevronRight aria-hidden="true" />
+        </button>
+      </nav>
+      <AccountSummary
+        v-if="state === 'ready'" v-bind="summary"
+        :available-label="isCurrentMonth ? 'Disponible' : 'Disponible al cerrar'"
+      />
     </div>
     <LoadError v-if="state === 'failed'" @retry="load" />
     <p v-else-if="state === 'loading'" class="overview__note">Cargando…</p>
     <template v-else>
-      <p v-if="!summary.spent" class="overview__note">Aún no hay gastos este mes.</p>
-      <TransactionList :transactions="movements" @edit="editing = $event" />
+      <p v-if="!summary.spent" class="overview__note">
+        {{ isCurrentMonth ? 'Aún no hay gastos este mes.' : 'No hay gastos en este mes.' }}
+      </p>
+      <CategoryGroups :transactions="movements" :spent="summary.spent" @edit="editing = $event" />
     </template>
 
     <div v-if="state === 'ready'" class="overview__bar">
@@ -115,6 +153,33 @@ const editing = ref<ConfirmedTransaction>()
   border: 0;
   background: var(--color-background);
   font-weight: 600;
+}
+
+.overview__month {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 8px;
+}
+
+.overview__month p {
+  margin: 0;
+  font-weight: 600;
+}
+
+.overview__month button {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--color-text-muted);
+}
+
+.overview__month button:disabled {
+  opacity: 0.35;
 }
 
 .overview__settings {

@@ -6,11 +6,14 @@ export interface AccountDraft {
   name: string
   type: AccountType
   initialBalance: Cents
+  /** Starts every month from zero; the initial balance only counts in the month it was created. */
+  resetsMonthly: boolean
 }
 
 export interface Account extends AccountDraft {
   id: string
   isArchived: boolean
+  createdAt: Date
 }
 
 export interface AccountRepository {

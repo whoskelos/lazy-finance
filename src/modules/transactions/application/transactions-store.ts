@@ -18,16 +18,22 @@ export const useTransactionsStore = defineStore('transactions', () => {
   /** Movements of the loaded month, newest first. */
   const transactions = ref<Transaction[]>([])
   const balances = ref<AccountBalance[]>([])
+  /** First day of the shown month. */
+  const month = ref(monthRange(new Date()).from)
   let range = monthRange(new Date())
 
   async function loadMonth(date: Date) {
     range = monthRange(date)
-    const [listed, loaded] = await Promise.all([
+    month.value = range.from
+    const [listed, current, later] = await Promise.all([
       repository.listBetween(range.from, range.to),
       repository.balances(),
+      range.to <= new Date() ? repository.netSince(range.to) : [],
     ])
     transactions.value = listed
-    balances.value = loaded
+    balances.value = current
+    // A past month shows the balances it closed with.
+    for (const { accountId, balance } of later) shift(accountId, -balance)
   }
 
   /**
@@ -44,7 +50,8 @@ export const useTransactionsStore = defineStore('transactions', () => {
   function place(id: string, movement?: Transaction) {
     const previous = transactions.value.find((t) => t.id === id)
     if (previous) shift(previous.accountId, -signedAmount(previous))
-    if (movement) shift(movement.accountId, signedAmount(movement))
+    // Movements after the shown month do not change what it closed with.
+    if (movement && movement.occurredAt < range.to) shift(movement.accountId, signedAmount(movement))
     const others = transactions.value.filter((t) => t.id !== id)
     const isListed = movement && movement.occurredAt >= range.from && movement.occurredAt < range.to
     transactions.value = (isListed ? [...others, movement] : others)
@@ -65,5 +72,5 @@ export const useTransactionsStore = defineStore('transactions', () => {
     place(id)
   }
 
-  return { transactions, balances, loadMonth, addManual, update, remove }
+  return { month, transactions, balances, loadMonth, addManual, update, remove }
 })
