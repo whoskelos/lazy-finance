@@ -6,6 +6,8 @@ El formato se basa en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/
 
 ## [Unreleased]
 
+## [1.4.0] - 2026-12-30
+
 ### Added
 
 - Devoluciones: al añadir un ingreso se puede marcar como devolución de un gasto, que resta de lo gastado sin subir el total.
@@ -51,7 +53,8 @@ El formato se basa en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/
 - Pantalla para generar y revocar el token del Atajo de Apple Pay.
 - App instalable (PWA).
 
-[unreleased]: https://github.com/whoskelos/lazy-finance/compare/v1.3.0...HEAD
+[unreleased]: https://github.com/whoskelos/lazy-finance/compare/v1.4.0...HEAD
+[1.4.0]: https://github.com/whoskelos/lazy-finance/compare/v1.3.0...v1.4.0
 [1.3.0]: https://github.com/whoskelos/lazy-finance/compare/v1.2.0...v1.3.0
 [1.2.0]: https://github.com/whoskelos/lazy-finance/compare/v1.1.0...v1.2.0
 [1.1.0]: https://github.com/whoskelos/lazy-finance/compare/v1.0.0...v1.1.0
