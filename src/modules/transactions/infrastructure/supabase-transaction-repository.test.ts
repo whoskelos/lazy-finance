@@ -142,3 +142,12 @@ it('counts a later refund as money in when reading what changed since a month', 
   expect(requests[0].url.searchParams.get('select')).toContain('is_refund')
   expect(net).toEqual([{ accountId: 'a1', balance: 500 }])
 })
+
+it('asks the server whether a payment was confirmed', async () => {
+  const { client, requests } = fakeSupabase([])
+
+  await expect(createSupabaseTransactionRepository(client).isConfirmed('p1')).resolves.toBe(false)
+
+  expect(requests[0].url.searchParams.get('id')).toBe('eq.p1')
+  expect(requests[0].url.searchParams.get('status')).toBe('eq.confirmed')
+})

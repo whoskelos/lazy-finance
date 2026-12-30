@@ -98,6 +98,12 @@ export function createSupabaseTransactionRepository(client: SupabaseClient): Tra
       return data.map(toPending)
     },
 
+    async isConfirmed(id) {
+      const { data } = await client.from('transactions').select('id')
+        .eq('id', id).eq('status', 'confirmed').maybeSingle().throwOnError()
+      return data !== null
+    },
+
     async addManual({ type, isRefund, amount, accountId, categoryId, note, occurredAt }) {
       const { data } = await client.from('transactions').insert({
         status: 'confirmed',

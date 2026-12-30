@@ -111,8 +111,10 @@ export const useTransactionsStore = defineStore('transactions', () => {
       await save(() => repository.confirm(payment, confirmation), (confirmed) => place(payment.id, confirmed))
     } catch (error) {
       // It may have been confirmed anyway, and a second confirmation is refused.
+      // Only the server can tell: a payment deleted elsewhere is not pending either.
+      const isDone = await repository.isConfirmed(payment.id).catch(() => false)
       await loadMonth(month.value).catch(() => {})
-      if (pending.value.some((t) => t.id === payment.id)) throw error
+      if (!isDone) throw error
     }
   }
 

@@ -209,6 +209,16 @@ it('treats a lost answer about an earlier month as done', async () => {
   expect(app.wrapper.text()).not.toContain('por confirmar')
 })
 
+it('does not report as confirmed a payment deleted on another device', async () => {
+  const app = await open(payment({ accountId: 'leisure', suggestedCategoryId: 'food' }))
+  await app.press('Revisar')
+  app.data.transactions = []
+
+  await app.submit()
+
+  expect(app.wrapper.find('dialog [role=alert]').exists()).toBe(true)
+})
+
 it('leaves the balances of a past month alone when confirming a later payment', async () => {
   const app = await open(payment({ accountId: 'leisure', suggestedCategoryId: 'food' }))
   await app.press('Mes anterior')

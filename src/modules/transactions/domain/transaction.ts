@@ -55,6 +55,8 @@ export interface TransactionRepository {
   listBetween(from: Date, to: Date): Promise<Transaction[]>
   /** Every payment awaiting review, of any month, oldest first. */
   listPending(): Promise<PendingTransaction[]>
+  /** Whether the payment exists and was confirmed, whatever its month. */
+  isConfirmed(id: string): Promise<boolean>
   addManual(draft: ManualTransactionDraft): Promise<ConfirmedTransaction>
   confirm(pending: PendingTransaction, confirmation: Confirmation): Promise<ConfirmedTransaction>
   /** Changes a confirmed movement. Its type, source and merchant stay as they were. */

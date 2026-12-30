@@ -219,6 +219,10 @@ export async function openApp(path: string, options: Options = {}) {
               accountId: t.accountId, balance: signedAmount(t),
             }))
           },
+          async isConfirmed(id: string) {
+            requireConnection()
+            return data.transactions.some((t) => t.id === id && t.status === 'confirmed')
+          },
           async addManual(draft: object) {
             requireConnection()
             const transaction = {
@@ -230,7 +234,9 @@ export async function openApp(path: string, options: Options = {}) {
           async confirm(pending: Transaction, confirmation: object) {
             requireConnection()
             const confirmed = { ...pending, ...confirmation, status: 'confirmed' } as ConfirmedTransaction
-            data.transactions[data.transactions.findIndex((t) => t.id === pending.id)] = confirmed
+            const index = data.transactions.findIndex((t) => t.id === pending.id && t.status === 'pending')
+            if (index < 0) throw new Error('The payment does not exist or is no longer pending')
+            data.transactions[index] = confirmed
             if (data.loseConfirmResponse) throw new Error('Lost response')
             return confirmed
           },
