@@ -219,3 +219,46 @@ it('leaves the balances of a past month alone when confirming a later payment', 
 
   expect(available(app)).toContain('100,00')
 })
+
+const twoAccounts = (pending: PendingTransaction) => openApp('/', {
+  signedIn: true,
+  accounts: [LEISURE, { ...LEISURE, id: 'savings', name: 'Ahorro' }],
+  categories: [FOOD, SALARY],
+  transactions: [pending],
+})
+const account = (app: App) => app.wrapper.get<HTMLSelectElement>('select[name=account]')
+
+it('asks for the account of an unlinked card instead of guessing one', async () => {
+  const app = await twoAccounts(payment({ suggestedCategoryId: 'food' }))
+  await app.press('Revisar')
+  expect(account(app).element.value).toBe('')
+
+  await app.submit()
+  expect(app.wrapper.get('dialog [role=alert]').text()).toBe('Elige una cuenta.')
+  expect(app.data.transactions[0].status).toBe('pending')
+
+  await account(app).setValue('savings')
+  await app.submit()
+  expect(app.data.transactions[0]).toMatchObject({ status: 'confirmed', accountId: 'savings' })
+})
+
+it('keeps the account a linked card already gave', async () => {
+  const app = await twoAccounts(payment({ accountId: 'savings' }))
+  await app.press('Revisar')
+
+  expect(account(app).element.value).toBe('savings')
+})
+
+it('chooses the only account there is', async () => {
+  const app = await open(payment())
+  await app.press('Revisar')
+
+  expect(account(app).element.value).toBe('leisure')
+})
+
+it('keeps preselecting an account for a movement typed by hand', async () => {
+  const app = await twoAccounts(payment())
+  await app.press('Añadir gasto')
+
+  expect(account(app).element.value).toBe('leisure')
+})

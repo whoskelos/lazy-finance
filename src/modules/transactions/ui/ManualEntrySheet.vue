@@ -57,13 +57,20 @@ const originalDate = transaction && toDateInput(transaction.occurredAt)
 // An amount of zero means it did not arrive.
 const amount = ref(transaction?.amount ? formatEurosInput(transaction.amount) : '')
 const categoryId = ref(availableCategories.value.find(({ id }) => id === storedCategoryId)?.id ?? '')
-const accountId = ref(transaction?.accountId ?? (accounts.selectedId || accounts.active[0]?.id) ?? '')
+/** A payment without an account is only given one when there is no other to pick. */
+function defaultAccountId() {
+  if (pending) return accounts.active.length === 1 ? accounts.active[0].id : ''
+  return accounts.selectedId || (accounts.active[0]?.id ?? '')
+}
+const accountId = ref(transaction?.accountId ?? defaultAccountId())
 const date = ref(originalDate ?? today)
 const note = ref(transaction?.note ?? '')
 
 function validate(cents: number | null): cents is number {
   if (cents === null || cents <= 0) {
     errorMessage.value = 'Escribe un importe mayor que cero, por ejemplo 12,50.'
+  } else if (!accountId.value) {
+    errorMessage.value = 'Elige una cuenta.'
   } else if (!categoryId.value) {
     errorMessage.value = 'Elige una categoría.'
   } else if (!date.value || date.value > toDateInput(new Date())) {
@@ -144,6 +151,7 @@ const isRemoving = removal.isSubmitting
         <label class="field">
           Cuenta
           <select v-model="accountId" class="field__control" name="account">
+            <option value="" disabled>Elige una cuenta</option>
             <option v-for="account in availableAccounts" :key="account.id" :value="account.id">{{ account.name }}</option>
           </select>
         </label>

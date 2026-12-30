@@ -9,6 +9,7 @@ El formato se basa en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/
 ### Fixed
 
 - El aviso de pagos por confirmar incluye también los de meses anteriores.
+- Al confirmar un pago de una tarjeta sin vincular ya no se preselecciona una cuenta, para no asignarlo a la equivocada.
 
 ## [1.3.0] - 2026-12-29
 
