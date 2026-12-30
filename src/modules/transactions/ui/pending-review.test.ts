@@ -159,3 +159,63 @@ it('treats a confirmation whose answer was lost as done', async () => {
   expect(app.wrapper.text()).toContain('Gasto confirmado')
   expect(app.wrapper.text()).not.toContain('por confirmar')
 })
+
+const lastMonth = (changes: Partial<PendingTransaction> = {}) => payment({
+  id: 'older', merchant: 'Atrasado', suggestedCategoryId: 'food',
+  occurredAt: new Date(now.getFullYear(), now.getMonth() - 1, 15), ...changes,
+})
+const available = (app: App) => app.wrapper.get('.summary dl').text()
+
+it('counts and reviews the payments of earlier months too, oldest first', async () => {
+  const app = await open(payment({ suggestedCategoryId: 'food' }), lastMonth())
+
+  expect(app.wrapper.text()).toContain('2 pagos por confirmar')
+  await app.press('Revisar')
+
+  expect(app.wrapper.get('dialog').text()).toContain('Atrasado')
+})
+
+it('confirms a payment of an earlier month without counting it twice', async () => {
+  const app = await open(lastMonth({ accountId: 'leisure' }))
+  expect(available(app)).toContain('98,65')
+
+  await app.press('Revisar')
+  await app.submit()
+
+  expect(app.data.transactions[0].status).toBe('confirmed')
+  expect(app.wrapper.text()).not.toContain('por confirmar')
+  expect(available(app)).toContain('98,65')
+})
+
+it('gives back the money of a deleted payment of an earlier month', async () => {
+  const app = await open(lastMonth({ accountId: 'leisure' }))
+
+  await app.press('Revisar')
+  await app.press('Eliminar gasto')
+  await app.press('Sí, eliminar')
+
+  expect(app.wrapper.text()).not.toContain('por confirmar')
+  expect(available(app)).toContain('100,00')
+})
+
+it('treats a lost answer about an earlier month as done', async () => {
+  const app = await open(lastMonth())
+  await app.press('Revisar')
+  app.data.loseConfirmResponse = true
+
+  await app.submit()
+
+  expect(app.wrapper.find('dialog').exists()).toBe(false)
+  expect(app.wrapper.text()).not.toContain('por confirmar')
+})
+
+it('leaves the balances of a past month alone when confirming a later payment', async () => {
+  const app = await open(payment({ accountId: 'leisure', suggestedCategoryId: 'food' }))
+  await app.press('Mes anterior')
+  expect(available(app)).toContain('100,00')
+
+  await app.press('Revisar')
+  await app.submit()
+
+  expect(available(app)).toContain('100,00')
+})

@@ -29,6 +29,7 @@ function setup() {
     },
     balances: async () => [{ accountId: 'a', balance }],
     netSince: async () => [],
+    listPending: async () => [],
     addManual: () => save.promise,
   } as unknown as TransactionRepository
   const pinia = createPinia()

@@ -6,6 +6,10 @@ El formato se basa en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/
 
 ## [Unreleased]
 
+### Fixed
+
+- El aviso de pagos por confirmar incluye también los de meses anteriores.
+
 ## [1.3.0] - 2026-12-29
 
 ### Added

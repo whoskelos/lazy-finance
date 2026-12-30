@@ -196,6 +196,11 @@ export async function openApp(path: string, options: Options = {}) {
             await data.listGate
             return rows
           },
+          async listPending() {
+            requireConnection()
+            return data.transactions.filter((t) => t.status === 'pending')
+              .sort((a, b) => a.occurredAt.getTime() - b.occurredAt.getTime())
+          },
           async balances() {
             requireConnection()
             const total = (accountId: string | null, initial: number) => data.transactions

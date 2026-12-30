@@ -106,3 +106,13 @@ it('saves the concept before confirming', async () => {
   expect(requests.map(({ method }) => method)).toEqual(['PATCH', 'POST'])
   expect(requests[0].body).toEqual({ note: 'Pan' })
 })
+
+it('lists every unconfirmed payment, oldest first, whatever its month', async () => {
+  const { client, requests } = fakeSupabase([])
+
+  await createSupabaseTransactionRepository(client).listPending()
+
+  expect(requests[0].url.searchParams.get('status')).toBe('eq.pending')
+  expect(requests[0].url.searchParams.get('order')).toBe('occurred_at.asc')
+  expect(requests[0].url.searchParams.get('occurred_at')).toBeNull()
+})

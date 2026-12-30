@@ -50,6 +50,8 @@ export interface TransactionRepository {
   netSince(from: Date): Promise<AccountBalance[]>
   /** Newest first, from `from` (inclusive) to `to` (exclusive). */
   listBetween(from: Date, to: Date): Promise<Transaction[]>
+  /** Every payment awaiting review, of any month, oldest first. */
+  listPending(): Promise<PendingTransaction[]>
   addManual(draft: ManualTransactionDraft): Promise<ConfirmedTransaction>
   confirm(pending: PendingTransaction, confirmation: Confirmation): Promise<ConfirmedTransaction>
   /** Changes a confirmed movement. Its type, source and merchant stay as they were. */

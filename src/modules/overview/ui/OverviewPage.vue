@@ -10,7 +10,6 @@ import {
   balancesForMonth,
   groupByCategory,
   summarize,
-  type PendingTransaction,
   type Transaction,
 } from '@/modules/transactions/domain/transaction'
 import ManualEntrySheet from '@/modules/transactions/ui/ManualEntrySheet.vue'
@@ -89,10 +88,8 @@ function moveMonth(step: number) {
 const newEntryType = ref<Transaction['type']>()
 const editing = ref<Transaction>()
 
-/** Oldest first, as they were paid. */
-const pendingPayments = computed(() => movements.value
-  .filter((movement): movement is PendingTransaction => movement.status === 'pending')
-  .reverse())
+/** Of every month, oldest first, as they were paid. */
+const pendingPayments = computed(() => transactions.pending.filter(isShown))
 const isReviewing = ref(false)
 
 function review() {

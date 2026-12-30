@@ -20,6 +20,8 @@ export const useTransactionsStore = defineStore('transactions', () => {
   /** Movements of the loaded month, newest first. */
   const transactions = ref<Transaction[]>([])
   const balances = ref<AccountBalance[]>([])
+  /** Payments awaiting review of every month, oldest first, so none goes unnoticed. */
+  const pending = ref<PendingTransaction[]>([])
   /** First day of the shown month. */
   const month = ref(monthRange(new Date()).from)
   let range = monthRange(new Date())
@@ -46,6 +48,7 @@ export const useTransactionsStore = defineStore('transactions', () => {
         repository.listBetween(shown.from, shown.to),
         repository.balances(),
         shown.to <= new Date() ? repository.netSince(shown.to) : [],
+        repository.listPending(),
       ])
     } catch (error) {
       if (load !== latestLoad) return newest
@@ -54,10 +57,11 @@ export const useTransactionsStore = defineStore('transactions', () => {
     if (load !== latestLoad) return newest
     // A save made meanwhile would be missing from this answer.
     if (changes !== changesBefore) return loadMonth(date)
-    const [listed, current, later] = response
+    const [listed, current, later, awaiting] = response
     appliedLoads++
     transactions.value = listed
     balances.value = current
+    pending.value = awaiting
     // A past month shows the balances it closed with.
     for (const { accountId, balance } of later) shift(accountId, -balance)
   }
@@ -87,9 +91,11 @@ export const useTransactionsStore = defineStore('transactions', () => {
   /** Keeps the list limited to the loaded month and sorted. */
   function place(id: string, movement?: Transaction) {
     changes++
-    const previous = transactions.value.find((t) => t.id === id)
-    if (previous) shift(previous.accountId, -signedAmount(previous))
+    // A pending payment may belong to a month that is not listed.
+    const previous = transactions.value.find((t) => t.id === id) ?? pending.value.find((t) => t.id === id)
     // Movements after the shown month do not change what it closed with.
+    if (previous && previous.occurredAt < range.to) shift(previous.accountId, -signedAmount(previous))
+    pending.value = pending.value.filter((t) => t.id !== id)
     if (movement && movement.occurredAt < range.to) shift(movement.accountId, signedAmount(movement))
     const others = transactions.value.filter((t) => t.id !== id)
     const isListed = movement && movement.occurredAt >= range.from && movement.occurredAt < range.to
@@ -100,14 +106,13 @@ export const useTransactionsStore = defineStore('transactions', () => {
   const addManual = (draft: ManualTransactionDraft) =>
     save(() => repository.addManual(draft), (added) => place(added.id, added))
 
-  async function confirm(pending: PendingTransaction, confirmation: Confirmation) {
+  async function confirm(payment: PendingTransaction, confirmation: Confirmation) {
     try {
-      await save(() => repository.confirm(pending, confirmation), (confirmed) => place(pending.id, confirmed))
+      await save(() => repository.confirm(payment, confirmation), (confirmed) => place(payment.id, confirmed))
     } catch (error) {
       // It may have been confirmed anyway, and a second confirmation is refused.
       await loadMonth(month.value).catch(() => {})
-      const isConfirmed = transactions.value.some((t) => t.id === pending.id && t.status === 'confirmed')
-      if (!isConfirmed) throw error
+      if (pending.value.some((t) => t.id === payment.id)) throw error
     }
   }
 
@@ -116,5 +121,5 @@ export const useTransactionsStore = defineStore('transactions', () => {
 
   const remove = (id: string) => save(() => repository.remove(id), () => place(id))
 
-  return { month, transactions, balances, loadMonth, addManual, confirm, update, remove }
+  return { month, transactions, balances, pending, loadMonth, addManual, confirm, update, remove }
 })

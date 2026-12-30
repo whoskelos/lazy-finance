@@ -88,6 +88,13 @@ export function createSupabaseTransactionRepository(client: SupabaseClient): Tra
       return data.map((row) => row.status === 'pending' ? toPending(row) : toConfirmed(row))
     },
 
+    async listPending() {
+      const { data } = await client.from('transactions').select(COLUMNS)
+        .eq('status', 'pending').order('occurred_at', { ascending: true })
+        .overrideTypes<PendingRow[], { merge: false }>().throwOnError()
+      return data.map(toPending)
+    },
+
     async addManual({ type, amount, accountId, categoryId, note, occurredAt }) {
       const { data } = await client.from('transactions').insert({
         status: 'confirmed',
