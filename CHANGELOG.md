@@ -6,6 +6,10 @@ El formato se basa en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/
 
 ## [Unreleased]
 
+### Added
+
+- Devoluciones: al añadir un ingreso se puede marcar como devolución de un gasto, que resta de lo gastado sin subir el total.
+
 ### Fixed
 
 - El aviso de pagos por confirmar incluye también los de meses anteriores.

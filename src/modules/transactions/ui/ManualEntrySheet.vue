@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, ref } from 'vue'
+import { computed, ref, watch } from 'vue'
 import { RouterLink } from 'vue-router'
 import { useAccountsStore } from '@/modules/accounts/application/accounts-store'
 import { useCategoriesStore } from '@/modules/categories/application/categories-store'
@@ -30,14 +30,24 @@ const { errorMessage, isSubmitting, submit } = useSubmission()
 const removal = useSubmission(() => 'No se pudo eliminar. Comprueba tu conexión y vuelve a probar.')
 const isConfirmingRemoval = ref(false)
 
-const noun = type === 'income' ? 'ingreso' : 'gasto'
-const Noun = type === 'income' ? 'Ingreso' : 'Gasto'
+/** A new income may instead be money back for an expense. */
+const canBeRefund = !transaction && type === 'income'
+const isRefund = ref(transaction?.isRefund ?? false)
+const entry = computed(() => {
+  if (isRefund.value) return { noun: 'devolución', Noun: 'Devolución', a: 'a', new: 'Nueva', this: 'esta' }
+  const noun = type === 'income' ? 'ingreso' : 'gasto'
+  const Noun = type === 'income' ? 'Ingreso' : 'Gasto'
+  return { noun, Noun, a: 'o', new: 'Nuevo', this: 'este' }
+})
 const pending = transaction?.status === 'pending' ? transaction : undefined
-const texts = pending
-  ? { title: `Confirmar ${noun}`, save: `Confirmar ${noun}`, saved: `${Noun} confirmado` }
-  : transaction
-    ? { title: `Editar ${noun}`, save: 'Guardar cambios', saved: `${Noun} actualizado` }
-    : { title: `Nuevo ${noun}`, save: `Guardar ${noun}`, saved: `${Noun} guardado` }
+const texts = computed(() => {
+  const { noun, Noun, a, new: New } = entry.value
+  if (pending) return { title: `Confirmar ${noun}`, save: `Confirmar ${noun}`, saved: `${Noun} confirmado` }
+  if (transaction) return { title: `Editar ${noun}`, save: 'Guardar cambios', saved: `${Noun} actualizad${a}` }
+  // The title stays, as the refund is chosen inside the income form.
+  const title = canBeRefund ? 'Nuevo ingreso' : `${New} ${noun}`
+  return { title, save: `Guardar ${noun}`, saved: `${Noun} guardad${a}` }
+})
 const storedCategoryId = transaction?.status === 'confirmed'
   ? transaction.categoryId
   : pending?.suggestedCategoryId
@@ -48,8 +58,9 @@ const receivedOn = pending && new Intl.DateTimeFormat('es-ES', {
 // Archived ones stay offered when the edited movement already uses them.
 const availableAccounts = computed(() => accounts.accounts
   .filter((account) => !account.isArchived || account.id === transaction?.accountId))
+const movementType = computed(() => isRefund.value ? 'expense' : type)
 const availableCategories = computed(() => categories.categories.filter((category) =>
-  category.type === type && (!category.isArchived
+  category.type === movementType.value && (!category.isArchived
     || (transaction?.status === 'confirmed' && category.id === transaction.categoryId))))
 const today = toDateInput(new Date())
 const originalDate = transaction && toDateInput(transaction.occurredAt)
@@ -65,6 +76,8 @@ function defaultAccountId() {
 const accountId = ref(transaction?.accountId ?? defaultAccountId())
 const date = ref(originalDate ?? today)
 const note = ref(transaction?.note ?? '')
+// Income and expense categories differ, so a choice made before no longer applies.
+watch(isRefund, () => { categoryId.value = '' })
 
 function validate(cents: number | null): cents is number {
   if (cents === null || cents <= 0) {
@@ -86,7 +99,8 @@ function save() {
   if (!validate(cents)) return
 
   const draft = {
-    type,
+    type: movementType.value,
+    ...(isRefund.value && { isRefund: true }),
     amount: cents,
     accountId: accountId.value,
     categoryId: categoryId.value,
@@ -100,7 +114,7 @@ function save() {
     if (pending) await transactions.confirm(pending, draft)
     else if (transaction) await transactions.update(transaction.id, draft)
     else await transactions.addManual(draft)
-    showToast(texts.saved)
+    showToast(texts.value.saved)
     if (pending) emit('settled')
     else emit('close')
   })
@@ -108,7 +122,7 @@ function save() {
 
 const remove = (id: string) => removal.submit(async () => {
   await transactions.remove(id)
-  showToast(`${Noun} eliminado`)
+  showToast(`${entry.value.Noun} eliminad${entry.value.a}`)
   if (pending) emit('settled')
   else emit('close')
 })
@@ -127,6 +141,10 @@ const isRemoving = removal.isSubmitting
         {{ pending.merchant ?? 'Pago sin comercio' }}, {{ receivedOn }}
       </p>
       <p v-if="pending && !pending.amount" class="entry__hint">No llegó el importe. Escríbelo para confirmar.</p>
+      <label v-if="canBeRefund" class="entry__refund">
+        <input v-model="isRefund" type="checkbox" name="refund">
+        Es una devolución de un gasto
+      </label>
       <label class="field">
         Importe en euros
         <input
@@ -166,9 +184,9 @@ const isRemoving = removal.isSubmitting
         <button
           v-if="!isConfirmingRemoval" class="link-button entry__remove" type="button"
           :disabled="isSubmitting" @click="isConfirmingRemoval = true"
-        >Eliminar {{ noun }}</button>
+        >Eliminar {{ entry.noun }}</button>
         <div v-else class="entry__confirm">
-          <p class="entry__hint">¿Eliminar este {{ noun }}? No se puede deshacer.</p>
+          <p class="entry__hint">¿Eliminar {{ entry.this }} {{ entry.noun }}? No se puede deshacer.</p>
           <p v-if="removalError" class="form__error" role="alert">{{ removalError }}</p>
           <button class="link-button" type="button" @click="isConfirmingRemoval = false">Cancelar</button>
           <button
@@ -184,6 +202,19 @@ const isRemoving = removal.isSubmitting
 <style scoped>
 .entry__hint {
   margin: 0;
+}
+
+.entry__refund {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 44px;
+}
+
+.entry__refund input {
+  width: 22px;
+  height: 22px;
+  accent-color: var(--color-accent);
 }
 
 .entry__remove {

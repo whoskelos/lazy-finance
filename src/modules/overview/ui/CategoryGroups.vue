@@ -10,7 +10,7 @@ import {
 import TransactionList from '@/modules/transactions/ui/TransactionList.vue'
 import { formatEuros } from '@/shared/money/money'
 
-const { transactions, spent } = defineProps<{ transactions: Transaction[], spent: number }>()
+const { transactions } = defineProps<{ transactions: Transaction[] }>()
 const emit = defineEmits<{ edit: [transaction: Transaction] }>()
 
 const categories = useCategoriesStore()
@@ -19,6 +19,11 @@ const groups = computed(() => groupByCategory(transactions).map((group) => {
   const category = categories.categories.find(({ id }) => id === group.categoryId)
   return { ...group, category, name: category?.name ?? 'Sin confirmar' }
 }))
+
+/** Shares are over the categories with spending, so a refunded one cannot inflate the rest. */
+const spending = computed(() => groups.value
+  .filter(({ type, total }) => type === 'expense' && total > 0)
+  .reduce((sum, { total }) => sum + total, 0))
 </script>
 
 <template>
@@ -29,7 +34,7 @@ const groups = computed(() => groupByCategory(transactions).map((group) => {
           <CategoryIcon :category="group.category" />
           <span class="group__name">{{ group.name }}</span>
           <span class="group__share">{{
-            group.type === 'expense' && spent ? `${Math.round(group.total / spent * 100)} %` : ''
+            group.type === 'expense' && group.total > 0 ? `${Math.round(group.total / spending * 100)} %` : ''
           }}</span>
           <strong class="group__total" :class="{ 'group__total--income': group.type === 'income' }">
             {{ group.type === 'income' ? '+' : '' }}{{ formatEuros(group.total) }}

@@ -14,7 +14,7 @@ import type { AuthGateway, SignInResult } from '@/modules/auth/domain/auth-gatew
 import { categoryRepositoryKey } from '@/modules/categories/application/categories-store'
 import { DuplicateCategoryError, type Category } from '@/modules/categories/domain/category'
 import { transactionRepositoryKey } from '@/modules/transactions/application/transactions-store'
-import type { ConfirmedTransaction, Transaction } from '@/modules/transactions/domain/transaction'
+import { signedAmount, type ConfirmedTransaction, type Transaction } from '@/modules/transactions/domain/transaction'
 import { useToast } from '@/shared/vue/use-toast'
 
 export const LEISURE: Account = {
@@ -205,7 +205,7 @@ export async function openApp(path: string, options: Options = {}) {
             requireConnection()
             const total = (accountId: string | null, initial: number) => data.transactions
               .filter((t) => t.accountId === accountId)
-              .reduce((sum, t) => sum + (t.type === 'income' ? t.amount : -t.amount), initial)
+              .reduce((sum, t) => sum + signedAmount(t), initial)
             // Like the database, payments without an account come in a row of their own.
             return [
               ...data.accounts.map((account) => (
@@ -216,7 +216,7 @@ export async function openApp(path: string, options: Options = {}) {
           async netSince(from: Date) {
             requireConnection()
             return data.transactions.filter((t) => t.occurredAt >= from).map((t) => ({
-              accountId: t.accountId, balance: t.type === 'income' ? t.amount : -t.amount,
+              accountId: t.accountId, balance: signedAmount(t),
             }))
           },
           async addManual(draft: object) {

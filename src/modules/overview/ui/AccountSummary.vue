@@ -23,9 +23,11 @@ const percentage = computed(() => Math.round(share * 100))
 const stripes = useId()
 
 const segments = computed(() => {
+  // Not `spent`: a refunded category can make the parts add up to more than it.
+  const parts = slices.reduce((sum, { amount }) => sum + amount, 0)
   let start = 0
   return slices.map(({ key, amount, color }) => {
-    const length = spent ? amount / spent * share * 100 : 0
+    const length = parts ? amount / parts * share * 100 : 0
     const segment = {
       key,
       length,

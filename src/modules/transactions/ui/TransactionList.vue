@@ -3,7 +3,7 @@ import { useAccountsStore } from '@/modules/accounts/application/accounts-store'
 import { useCategoriesStore } from '@/modules/categories/application/categories-store'
 import CategoryIcon from '@/modules/categories/ui/CategoryIcon.vue'
 import { formatEuros } from '@/shared/money/money'
-import type { Transaction } from '../domain/transaction'
+import { isMoneyIn, type Transaction } from '../domain/transaction'
 
 /** `grouped` drops the category name and icon, as the group already shows them. */
 const { grouped } = defineProps<{ transactions: Transaction[], grouped?: boolean }>()
@@ -30,6 +30,7 @@ function detailsOf(transaction: Transaction) {
     dayFormatter.format(transaction.occurredAt),
     account,
     transaction.status === 'pending' ? 'sin confirmar' : undefined,
+    transaction.isRefund ? 'devolución' : undefined,
   ].filter(Boolean).join(', ')
 }
 </script>
@@ -47,8 +48,8 @@ function detailsOf(transaction: Transaction) {
           {{ titleOf(transaction) }}
           <span class="movements__details">{{ detailsOf(transaction) }}</span>
         </span>
-        <strong class="movements__amount" :class="{ 'movements__amount--income': transaction.type === 'income' }">
-          {{ transaction.type === 'income' ? '+' : '' }}{{ formatEuros(transaction.amount) }}
+        <strong class="movements__amount" :class="{ 'movements__amount--income': isMoneyIn(transaction) }">
+          {{ isMoneyIn(transaction) ? '+' : '' }}{{ formatEuros(transaction.amount) }}
         </strong>
       </button>
     </li>

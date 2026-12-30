@@ -1,10 +1,11 @@
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { fromDecimal, toDecimal } from '@/shared/money/money'
-import type {
-  ConfirmedTransaction,
-  PendingTransaction,
-  Transaction,
-  TransactionRepository,
+import {
+  isMoneyIn,
+  type ConfirmedTransaction,
+  type PendingTransaction,
+  type Transaction,
+  type TransactionRepository,
 } from '../domain/transaction'
 
 interface TransactionRowBase {
@@ -15,6 +16,7 @@ interface TransactionRowBase {
   note: string | null
   source: Transaction['source']
   occurred_at: string
+  is_refund?: boolean
 }
 interface PendingRow extends TransactionRowBase {
   status: 'pending'
@@ -28,7 +30,7 @@ interface ConfirmedRow extends TransactionRowBase {
 }
 
 const COLUMNS =
-  'id, status, type, amount, account_id, category_id, suggested_category_id, merchant, note, source, occurred_at'
+  'id, status, type, is_refund, amount, account_id, category_id, suggested_category_id, merchant, note, source, occurred_at'
 
 const PAGE_SIZE = 1000
 
@@ -40,6 +42,7 @@ const toBase = (row: TransactionRowBase) => ({
   note: row.note,
   source: row.source,
   occurredAt: new Date(row.occurred_at),
+  ...(row.is_refund && { isRefund: true }),
 })
 
 const toPending = (row: PendingRow): PendingTransaction => ({
@@ -59,10 +62,10 @@ const toConfirmed = (row: ConfirmedRow): ConfirmedTransaction => ({
 export function createSupabaseTransactionRepository(client: SupabaseClient): TransactionRepository {
   return {
     async netSince(from) {
-      const rows: { account_id: string | null, type: Transaction['type'], amount: number }[] = []
+      const rows: { account_id: string | null, type: Transaction['type'], is_refund?: boolean, amount: number }[] = []
       // The API caps the rows of one response, so read until a page comes short.
       for (;;) {
-        const { data } = await client.from('transactions').select('account_id, type, amount')
+        const { data } = await client.from('transactions').select('account_id, type, is_refund, amount')
           .gte('occurred_at', from.toISOString()).order('id')
           .range(rows.length, rows.length + PAGE_SIZE - 1)
           .overrideTypes<typeof rows, { merge: false }>().throwOnError()
@@ -71,7 +74,7 @@ export function createSupabaseTransactionRepository(client: SupabaseClient): Tra
       }
       return rows.map((row) => ({
         accountId: row.account_id,
-        balance: fromDecimal(row.type === 'income' ? row.amount : -row.amount),
+        balance: fromDecimal(isMoneyIn({ type: row.type, isRefund: row.is_refund }) ? row.amount : -row.amount),
       }))
     },
 
@@ -95,11 +98,12 @@ export function createSupabaseTransactionRepository(client: SupabaseClient): Tra
       return data.map(toPending)
     },
 
-    async addManual({ type, amount, accountId, categoryId, note, occurredAt }) {
+    async addManual({ type, isRefund, amount, accountId, categoryId, note, occurredAt }) {
       const { data } = await client.from('transactions').insert({
         status: 'confirmed',
         source: 'manual',
         type,
+        ...(isRefund && { is_refund: true }),
         amount: toDecimal(amount),
         account_id: accountId,
         category_id: categoryId,

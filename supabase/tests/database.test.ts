@@ -249,3 +249,34 @@ describe('card linking', () => {
       .rejects.toThrow(/foreign key/)
   })
 })
+
+describe('refunds', () => {
+  const addCategory = async (type: string) => {
+    const [{ id }] = await asUser<{ id: string }>(ANA,
+      `insert into categories (name, type) values ('Devuelto', $1) returning id`, [type])
+    return id
+  }
+  const add = (type: string, refund: boolean, amount: number, account: string, category: string) =>
+    asUser(ANA, `insert into transactions (status, type, is_refund, amount, account_id, category_id)
+      values ('confirmed', $1, $2, $3, $4, $5)`, [type, refund, amount, account, category])
+
+  it('gives a refund back to the account and takes it off the category', async () => {
+    const account = await createAccount(ANA, 100)
+    const category = await addCategory('expense')
+    await add('expense', false, 20, account, category)
+    await add('expense', true, 5, account, category)
+
+    const balances = await asUser<{ account_id: string, balance: string }>(ANA, 'select * from account_balances()')
+    expect(Number(balances.find((row) => row.account_id === account)!.balance)).toBe(85)
+    const [summary] = await asUser<{ total: string }>(ANA,
+      `select total from month_summary(now() - interval '1 day', now() + interval '1 day')`)
+    expect(Number(summary.total)).toBe(15)
+  })
+
+  it('only allows refunds on expenses', async () => {
+    const account = await createAccount(ANA)
+    const category = await addCategory('income')
+
+    await expect(add('income', true, 5, account, category)).rejects.toThrow(/check constraint/)
+  })
+})

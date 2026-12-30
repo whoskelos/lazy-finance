@@ -43,7 +43,8 @@ const summary = computed(() => {
   return summarize(movements.value, balances.filter(isShown))
 })
 const slices = computed(() => groupByCategory(movements.value)
-  .filter(({ type }) => type === 'expense')
+  // A category with as much refunded as spent has no part of the ring.
+  .filter(({ type, total }) => type === 'expense' && total > 0)
   .map(({ categoryId, total }) => ({
     key: categoryId ?? 'pending',
     amount: total,
@@ -150,10 +151,10 @@ function dismiss() {
         {{ pendingPayments.length === 1 ? '1 pago' : `${pendingPayments.length} pagos` }} por confirmar
         <button class="link-button overview__review" type="button" @click="review">Revisar</button>
       </p>
-      <p v-if="!summary.spent" class="overview__note">
+      <p v-if="!movements.some(({ type }) => type === 'expense')" class="overview__note">
         {{ isCurrentMonth ? 'Aún no hay gastos este mes.' : 'No hay gastos en este mes.' }}
       </p>
-      <CategoryGroups :transactions="movements" :spent="summary.spent" @edit="open" />
+      <CategoryGroups :transactions="movements" @edit="open" />
     </template>
 
     <div v-if="state === 'ready'" class="overview__bar">

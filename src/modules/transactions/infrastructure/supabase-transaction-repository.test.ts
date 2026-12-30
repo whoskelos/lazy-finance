@@ -116,3 +116,29 @@ it('lists every unconfirmed payment, oldest first, whatever its month', async ()
   expect(requests[0].url.searchParams.get('order')).toBe('occurred_at.asc')
   expect(requests[0].url.searchParams.get('occurred_at')).toBeNull()
 })
+
+it('stores a refund as an expense that gives money back', async () => {
+  const row = {
+    id: 'r1', status: 'confirmed', type: 'expense', is_refund: true, amount: 5, account_id: 'a1',
+    category_id: 'c1', merchant: null, note: null, source: 'manual', occurred_at: '2026-12-01T10:00:00Z',
+  }
+  const { client, requests } = fakeSupabase(row)
+
+  const added = await createSupabaseTransactionRepository(client).addManual({
+    type: 'expense', isRefund: true, amount: 500, accountId: 'a1', categoryId: 'c1', note: null,
+    occurredAt: new Date('2026-12-01T10:00:00Z'),
+  })
+
+  expect(requests[0].body).toMatchObject({ type: 'expense', is_refund: true })
+  expect(requests[0].url.searchParams.get('select')).toContain('is_refund')
+  expect(added.isRefund).toBe(true)
+})
+
+it('counts a later refund as money in when reading what changed since a month', async () => {
+  const { client, requests } = fakeSupabase([{ account_id: 'a1', type: 'expense', is_refund: true, amount: 5 }])
+
+  const net = await createSupabaseTransactionRepository(client).netSince(new Date('2026-12-01T00:00:00Z'))
+
+  expect(requests[0].url.searchParams.get('select')).toContain('is_refund')
+  expect(net).toEqual([{ accountId: 'a1', balance: 500 }])
+})

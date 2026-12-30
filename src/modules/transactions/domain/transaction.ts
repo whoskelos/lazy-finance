@@ -8,6 +8,8 @@ interface TransactionBase {
   note: string | null
   source: 'manual' | 'applepay'
   occurredAt: Date
+  /** Money back for an expense: still of that type and category, but it adds instead of taking. */
+  isRefund?: boolean
 }
 
 /** Received from Apple Pay and awaiting review, so it may be incomplete. */
@@ -32,6 +34,7 @@ export interface ManualTransactionDraft {
   categoryId: string
   note: string | null
   occurredAt: Date
+  isRefund?: boolean
 }
 
 /** What the user settles when reviewing a payment. Its date and merchant stay as received. */
@@ -67,22 +70,30 @@ export function monthRange(date: Date): { from: Date, to: Date } {
   }
 }
 
+/** Whether the account gets the money. */
+export const isMoneyIn = ({ type, isRefund }: Pick<Transaction, 'type' | 'isRefund'>) =>
+  type === 'income' || !!isRefund
+
+export const signedAmount = (movement: Transaction): Cents =>
+  isMoneyIn(movement) ? movement.amount : -movement.amount
+
+/** What a movement adds to the total of its category; a refund takes from it. */
+const categoryAmount = ({ amount, isRefund }: Transaction): Cents => isRefund ? -amount : amount
+
 /** Pending payments count as spent as soon as they arrive. */
 export function totalSpent(transactions: Transaction[]): Cents {
   return transactions
     .filter(({ type }) => type === 'expense')
-    .reduce((total, { amount }) => total + amount, 0)
+    .reduce((total, movement) => total + categoryAmount(movement), 0)
 }
-
-export const signedAmount = ({ type, amount }: Transaction): Cents => type === 'income' ? amount : -amount
 
 /** What the accounts had this month (`total`), and how much of it is already `spent`. */
 export function summarize(monthly: Transaction[], balances: AccountBalance[]) {
   const spent = totalSpent(monthly)
   const available = balances.reduce((sum, { balance }) => sum + balance, 0)
   const total = spent + available
-  // Overspending fills the whole ring.
-  const share = !spent ? 0 : available <= 0 ? 1 : spent / total
+  // Overspending fills the whole ring, and more refunded than spent leaves it empty.
+  const share = spent <= 0 ? 0 : available <= 0 ? 1 : spent / total
   return { spent, available, total, share }
 }
 
@@ -100,7 +111,7 @@ export function groupByCategory(transactions: Transaction[]): CategoryGroup[] {
   for (const movement of transactions) {
     const categoryId = movement.status === 'confirmed' ? movement.categoryId : null
     const group = groups.get(categoryId) ?? { categoryId, type: movement.type, total: 0, movements: [] }
-    group.total += movement.amount
+    group.total += categoryAmount(movement)
     group.movements.push(movement)
     groups.set(categoryId, group)
   }
