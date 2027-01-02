@@ -6,6 +6,10 @@ El formato se basa en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/
 
 ## [Unreleased]
 
+### Added
+
+- Los pagos de Apple Pay de un comercio nuevo llegan con una categoría sugerida por IA (Gemini).
+
 ## [1.4.0] - 2026-12-30
 
 ### Added

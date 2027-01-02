@@ -280,3 +280,63 @@ describe('refunds', () => {
     await expect(add('income', true, 5, account, category)).rejects.toThrow(/check constraint/)
   })
 })
+
+describe('AI suggestions', () => {
+  const pay = async (merchant = 'Panadería') => (await ingest(await createToken(ANA), 3, merchant))!
+  const context = async (id: string) => (await runAs<{ context: {
+    merchant: string
+    categories: { id: string, name: string }[]
+    examples: { merchant: string, category: string }[]
+  } | null }>('service_role', 'select suggestion_context($1) as context', [id]))[0].context
+  const save = (id: string, category: string) =>
+    runAs('service_role', 'select save_ai_suggestion($1, $2, 0.9)', [id, category])
+  const suggestionOf = async (id: string) => (await asUser<Record<string, unknown>>(ANA,
+    'select suggested_category_id, suggestion_source, suggestion_confidence from transactions where id = $1', [id]))[0]
+
+  it('gives the function only the merchant, the expense categories and remembered merchants', async () => {
+    const account = await createAccount(ANA)
+    const food = await categoryId(ANA, 'Comida')
+    await confirm(ANA, await pay('Mercadona'), account, food)
+
+    const result = (await context(await pay()))!
+
+    expect(Object.keys(result).sort()).toEqual(['categories', 'examples', 'merchant'])
+    expect(result.merchant).toBe('Panadería')
+    expect(result.categories).toHaveLength(9)
+    expect(result.categories).toContainEqual({ id: food, name: 'Comida' })
+    expect(result.examples).toEqual([{ merchant: 'mercadona', category: 'Comida' }])
+  })
+
+  it('asks nothing about a payment that already has a suggestion', async () => {
+    const account = await createAccount(ANA)
+    await confirm(ANA, await pay('Mercadona'), account, await categoryId(ANA, 'Comida'))
+
+    expect(await context(await pay('Mercadona'))).toBeNull()
+  })
+
+  it('saves the suggestion of a payment awaiting review', async () => {
+    const id = await pay()
+    const food = await categoryId(ANA, 'Comida')
+
+    await save(id, food)
+
+    expect(await suggestionOf(id)).toEqual(
+      { suggested_category_id: food, suggestion_source: 'ai', suggestion_confidence: '0.90' })
+  })
+
+  it('ignores a category of another user', async () => {
+    const id = await pay()
+
+    await save(id, await categoryId(LUIS, 'Comida'))
+
+    expect((await suggestionOf(id)).suggested_category_id).toBeNull()
+  })
+
+  it('is closed to users', async () => {
+    const id = await pay()
+
+    await expect(asUser(LUIS, 'select suggestion_context($1)', [id])).rejects.toThrow(/permission denied/)
+    await expect(asUser(LUIS, 'select save_ai_suggestion($1, $2, 0.9)', [id, id]))
+      .rejects.toThrow(/permission denied/)
+  })
+})

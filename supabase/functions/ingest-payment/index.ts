@@ -1,5 +1,9 @@
 import { createClient } from 'npm:@supabase/supabase-js@2'
 import { parseAmount } from './parse-amount.ts'
+import { suggestCategory } from './suggest-category.ts'
+
+// Provided by the Supabase Edge runtime: keeps working after the reply is sent.
+declare const EdgeRuntime: { waitUntil(task: Promise<unknown>): void }
 
 const MAX_TEXT_LENGTH = 200
 
@@ -36,6 +40,13 @@ Deno.serve(async (request) => {
     return reply(500, 'No se pudo guardar el gasto')
   }
   if (!transactionId) return reply(401, 'Token no válido')
+
+  // The Shortcut must not wait for the AI, so this runs after the reply.
+  const apiKey = Deno.env.get('GEMINI_API_KEY')
+  if (apiKey) {
+    const model = Deno.env.get('GEMINI_MODEL') || 'gemini-3.5-flash-lite'
+    EdgeRuntime.waitUntil(suggestCategory(supabase, { apiKey, model, fetch }, transactionId))
+  }
 
   return reply(201, amount === null ? 'Gasto guardado. Revisa el importe' : 'Gasto guardado')
 })
