@@ -6,6 +6,8 @@ El formato se basa en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/
 
 ## [Unreleased]
 
+## [1.5.0] - 2027-01-02
+
 ### Added
 
 - Los pagos de Apple Pay de un comercio nuevo llegan con una categoría sugerida por IA (Gemini).
@@ -57,7 +59,8 @@ El formato se basa en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/
 - Pantalla para generar y revocar el token del Atajo de Apple Pay.
 - App instalable (PWA).
 
-[unreleased]: https://github.com/whoskelos/lazy-finance/compare/v1.4.0...HEAD
+[unreleased]: https://github.com/whoskelos/lazy-finance/compare/v1.5.0...HEAD
+[1.5.0]: https://github.com/whoskelos/lazy-finance/compare/v1.4.0...v1.5.0
 [1.4.0]: https://github.com/whoskelos/lazy-finance/compare/v1.3.0...v1.4.0
 [1.3.0]: https://github.com/whoskelos/lazy-finance/compare/v1.2.0...v1.3.0
 [1.2.0]: https://github.com/whoskelos/lazy-finance/compare/v1.1.0...v1.2.0
